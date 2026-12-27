@@ -3,7 +3,19 @@ package com.paladin.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,8 +24,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,8 +56,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.paladin.app.model.*
-import com.paladin.app.ui.theme.*
+import com.paladin.app.model.ArmorType
+import com.paladin.app.model.Item
+import com.paladin.app.model.ItemType
+import com.paladin.app.model.WeaponMastery
+import com.paladin.app.ui.theme.BorderDark
+import com.paladin.app.ui.theme.ChaunteaGreen
+import com.paladin.app.ui.theme.DarkNavyBackground
+import com.paladin.app.ui.theme.HealthRed
+import com.paladin.app.ui.theme.PaladinGold
+import com.paladin.app.ui.theme.ProficiencyGreen
+import com.paladin.app.ui.theme.SmiteBlue
+import com.paladin.app.ui.theme.SurfaceCardHighlight
+import com.paladin.app.ui.theme.TextPrimary
+import com.paladin.app.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -44,6 +89,16 @@ fun EditItemDialog(
     var weightText by remember { mutableStateOf(if (item.weightLbs % 1.0 == 0.0) item.weightLbs.toInt().toString() else item.weightLbs.toString()) }
     var quantityText by remember { mutableStateOf(item.quantity.toString()) }
     var requiresAttunement by remember { mutableStateOf(item.requiresAttunement) }
+    var imagePaths by remember { mutableStateOf(item.imagePaths) }
+    val newlyAddedPaths = remember { mutableStateListOf<String>() }
+
+    fun cleanupUnsavedImages() {
+        newlyAddedPaths.forEach { path ->
+            if (path !in item.imagePaths) {
+                com.paladin.app.data.ItemImageManager.deleteImageLocally(path)
+            }
+        }
+    }
 
     // Weapon properties
     var damageDice by remember { mutableStateOf(item.damageDice) }
@@ -94,12 +149,18 @@ fun EditItemDialog(
             isLight = if (type == ItemType.WEAPON) isLight else false,
             isHeavy = if (type == ItemType.WEAPON) isHeavy else false,
             isReach = if (type == ItemType.WEAPON) isReach else false,
-            isTwoHanded = if (type == ItemType.WEAPON) isTwoHanded else false
+            isTwoHanded = if (type == ItemType.WEAPON) isTwoHanded else false,
+
+            // Bilder
+            imagePaths = imagePaths
         )
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isSaved && !isCopied) cleanupUnsavedImages()
+            onDismiss()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -134,7 +195,10 @@ fun EditItemDialog(
                             color = TextSecondary
                         )
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = {
+                        if (!isSaved && !isCopied) cleanupUnsavedImages()
+                        onDismiss()
+                    }) {
                         Icon(Icons.Default.Close, contentDescription = "Schließen", tint = TextSecondary)
                     }
                 }
@@ -245,6 +309,15 @@ fun EditItemDialog(
                             )
                         )
                     }
+
+                    // Item Images Section (multiple, reorderable, index 0 = thumbnail)
+                    ItemImagesEditor(
+                        imagePaths = imagePaths,
+                        onImagePathsChange = { imagePaths = it },
+                        itemName = name,
+                        itemType = type,
+                        onImageAddedLocally = { newlyAddedPaths.add(it) }
+                    )
 
                     // Weapon Section
                     if (type == ItemType.WEAPON) {
@@ -478,7 +551,13 @@ fun EditItemDialog(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onDismiss, enabled = !isSaved && !isCopied) {
+                        TextButton(
+                            onClick = {
+                                if (!isSaved && !isCopied) cleanupUnsavedImages()
+                                onDismiss()
+                            },
+                            enabled = !isSaved && !isCopied
+                        ) {
                             Text("Abbrechen", color = TextSecondary, fontSize = 12.sp)
                         }
 

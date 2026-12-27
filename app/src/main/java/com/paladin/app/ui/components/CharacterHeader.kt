@@ -62,7 +62,9 @@ fun CharacterHeader(
     modifier: Modifier = Modifier,
     onModifyInspiration: (Int) -> Unit = {},
     onShowInspirationDetail: () -> Unit = {},
-    onShowSpeciesDetail: () -> Unit = {}
+    onShowSpeciesDetail: () -> Unit = {},
+    onShowPassivePerceptionDetail: () -> Unit = {},
+    onShowSpellDcDetail: () -> Unit = {}
 ) {
     var showAcBreakdownDialog by remember { mutableStateOf(false) }
 
@@ -163,6 +165,73 @@ fun CharacterHeader(
                     value = "${stats.remainingHitDice}/${stats.maxHitDice} d10",
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Subtle Secondary Stats Strip: Passive Perception & Spell Save DC
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SurfaceCardHighlight.copy(alpha = 0.45f))
+                    .border(1.dp, BorderDark.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onShowPassivePerceptionDetail() }
+                        .padding(vertical = 1.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "👁️ Pass. Wahrnehmung: ",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${stats.passivePerception}",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaladinGold
+                    )
+                }
+
+                Text(
+                    text = "•",
+                    fontSize = 11.sp,
+                    color = BorderDark,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onShowSpellDcDetail() }
+                        .padding(vertical = 1.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "✨ Zauber-DC: ",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${stats.spellSaveDc}",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaladinGold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

@@ -60,6 +60,7 @@ object CharacterStatsEngine {
             val profBonus = if (skill in character.proficientSkills) pb else 0
             mod + profBonus
         }
+        val passivePerception = 10 + (skillModifiers[Skill.PERCEPTION] ?: 0)
 
         // 6. Zaubersprüche & Slots (2024 Regeln)
         val spellSaveDc = 8 + pb + chaMod + character.dmOverrides.spellDcBonus
@@ -185,6 +186,7 @@ object CharacterStatsEngine {
             auraRangeFt = auraRangeFt,
             hasAuraOfCourage = hasAuraOfCourage,
             skillModifiers = skillModifiers,
+            passivePerception = passivePerception,
             spellSaveDc = spellSaveDc,
             spellAttackBonus = spellAttackBonus,
             maxPreparedSpells = maxPreparedSpells,

@@ -43,11 +43,21 @@ object CharacterBackupManager {
         // Map original local file path to relative archive path (e.g. "images/img_1.jpg")
         val imageMapping = mutableMapOf<String, String>()
 
-        // 1. Collect all local images (Journal photos + optional custom profile/full images if local)
+        // 1. Collect all local images (Journal photos + Item images + optional custom profile/full images if local)
         character.journalEntries.forEach { entry ->
             entry.imagePaths.forEach { localPath ->
                 if (localPath.isNotBlank() && File(localPath).exists() && !imageMapping.containsKey(localPath)) {
                     val archiveName = "images/journal_${UUID.randomUUID().toString().take(8)}.jpg"
+                    imageMapping[localPath] = archiveName
+                }
+            }
+        }
+
+        // Inventory Item Images
+        character.inventory.forEach { item ->
+            item.imagePaths.forEach { localPath ->
+                if (localPath.isNotBlank() && File(localPath).exists() && !imageMapping.containsKey(localPath)) {
+                    val archiveName = "images/item_${UUID.randomUUID().toString().take(8)}.jpg"
                     imageMapping[localPath] = archiveName
                 }
             }
@@ -79,6 +89,15 @@ object CharacterBackupManager {
             entry.copy(imagePaths = rewrittenImages)
         }
 
+        val rewrittenInventory = character.inventory.map { item ->
+            if (item.imagePaths.isEmpty()) item else {
+                val rewrittenImages = item.imagePaths.map { path ->
+                    imageMapping[path] ?: path
+                }
+                item.copy(imagePaths = rewrittenImages)
+            }
+        }
+
         val rewrittenProfilePath = character.customProfileImagePath?.let { path ->
             val file = if (path.startsWith("file://")) File(path.toUri().path ?: "") else File(path)
             imageMapping[file.absolutePath] ?: path
@@ -91,6 +110,7 @@ object CharacterBackupManager {
 
         val portableCharacter = character.copy(
             journalEntries = rewrittenJournalEntries,
+            inventory = rewrittenInventory,
             customProfileImagePath = rewrittenProfilePath,
             customFullImagePath = rewrittenFullPath
         )
@@ -198,6 +218,15 @@ object CharacterBackupManager {
             entry.copy(imagePaths = restoredPaths)
         }
 
+        val restoredInventory = importedSheet.inventory.map { item ->
+            if (item.imagePaths.isEmpty()) item else {
+                val restoredPaths = item.imagePaths.map { relativeOrOldPath ->
+                    extractedImageMap[relativeOrOldPath] ?: relativeOrOldPath
+                }
+                item.copy(imagePaths = restoredPaths)
+            }
+        }
+
         val restoredProfilePath = importedSheet.customProfileImagePath?.let { path ->
             extractedImageMap[path] ?: path
         }
@@ -208,6 +237,7 @@ object CharacterBackupManager {
 
         importedSheet.copy(
             journalEntries = restoredJournalEntries,
+            inventory = restoredInventory,
             customProfileImagePath = restoredProfilePath,
             customFullImagePath = restoredFullPath
         )

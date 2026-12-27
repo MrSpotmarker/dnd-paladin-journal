@@ -50,6 +50,7 @@ data class CalculatedStats(
     val auraRangeFt: Int = 10,
     val hasAuraOfCourage: Boolean = false,
     val skillModifiers: Map<Skill, Int>,
+    val passivePerception: Int = 10,
     val spellSaveDc: Int,
     val spellAttackBonus: Int,
     val maxPreparedSpells: Int,

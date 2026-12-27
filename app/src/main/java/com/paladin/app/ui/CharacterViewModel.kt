@@ -452,7 +452,16 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
     }
 
     fun removeItem(itemId: String) {
-        repository.updateCharacter(character.value.copy(inventory = character.value.inventory.filter { it.id != itemId }))
+        val currentInventory = character.value.inventory
+        val target = currentInventory.find { it.id == itemId }
+        val remainingInventory = currentInventory.filter { it.id != itemId }
+        val stillReferencedPaths = remainingInventory.flatMap { it.imagePaths }.toSet()
+        target?.imagePaths?.forEach { path ->
+            if (path !in stillReferencedPaths) {
+                com.paladin.app.data.ItemImageManager.deleteImageLocally(path)
+            }
+        }
+        repository.updateCharacter(character.value.copy(inventory = remainingInventory))
     }
 
     fun updateItemQuantity(itemId: String, quantity: Int) {
@@ -464,8 +473,16 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
     }
 
     fun updateItem(updatedItem: Item) {
-        val updated = character.value.inventory.map { item ->
+        val currentInventory = character.value.inventory
+        val oldItem = currentInventory.find { it.id == updatedItem.id }
+        val updated = currentInventory.map { item ->
             if (item.id == updatedItem.id) updatedItem else item
+        }
+        val stillReferencedPaths = updated.flatMap { it.imagePaths }.toSet()
+        oldItem?.imagePaths?.forEach { oldPath ->
+            if (oldPath !in stillReferencedPaths) {
+                com.paladin.app.data.ItemImageManager.deleteImageLocally(oldPath)
+            }
         }
         repository.updateCharacter(character.value.copy(inventory = updated))
 
@@ -687,17 +704,46 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         repository.updateCharacter(character.value.copy(customSpells = updated, preparedSpellIds = updatedPrepared))
     }
 
-    fun importItem(item: Item) {
+    fun importItem(item: Item, autoFetchIconContext: android.content.Context? = null) {
         val currentInv = character.value.inventory
         val existingIndex = currentInv.indexOfFirst { it.name.equals(item.name, ignoreCase = true) }
+        val targetItemId: String
+        val needsIcon: Boolean
         val updated = if (existingIndex >= 0) {
+            val existing = currentInv[existingIndex]
+            targetItemId = existing.id
+            needsIcon = existing.imagePaths.isEmpty()
             currentInv.toMutableList().apply {
-                this[existingIndex] = this[existingIndex].copy(quantity = this[existingIndex].quantity + 1)
+                this[existingIndex] = existing.copy(quantity = existing.quantity + 1)
             }
         } else {
+            targetItemId = item.id
+            needsIcon = item.imagePaths.isEmpty()
             currentInv + item
         }
         repository.updateCharacter(character.value.copy(inventory = updated))
+
+        if (autoFetchIconContext != null && needsIcon) {
+            val appContext = autoFetchIconContext.applicationContext
+            viewModelScope.launch {
+                val downloadedPath = com.paladin.app.data.online.IconifyGameIconsRepository
+                    .findAndDownloadBestIcon(appContext, item.name, item.type)
+                if (downloadedPath != null) {
+                    val latestInv = character.value.inventory
+                    val target = latestInv.find { it.id == targetItemId }
+                    if (target != null && target.imagePaths.isEmpty()) {
+                        val withIcon = latestInv.map { invItem ->
+                            if (invItem.id == targetItemId) {
+                                invItem.copy(imagePaths = listOf(downloadedPath))
+                            } else invItem
+                        }
+                        repository.updateCharacter(character.value.copy(inventory = withIcon))
+                    } else {
+                        com.paladin.app.data.ItemImageManager.deleteImageLocally(downloadedPath)
+                    }
+                }
+            }
+        }
     }
 
     fun importFeat(feat: FeatDefinition) {

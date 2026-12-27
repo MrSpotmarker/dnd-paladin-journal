@@ -92,5 +92,8 @@ data class Item(
     val mastery: WeaponMastery? = null,
 
     // Effekte wenn ausgerüstet/attuned
-    val effects: List<ItemEffect> = emptyList()
+    val effects: List<ItemEffect> = emptyList(),
+
+    // Benutzerdefinierte Bilder (erstes Bild = Thumbnail in der Inventarliste)
+    val imagePaths: List<String> = emptyList()
 )

@@ -2,6 +2,8 @@ package com.paladin.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,14 +26,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.paladin.app.model.Ability
 import com.paladin.app.model.DetailItem
 import com.paladin.app.model.FeatDefinition
@@ -49,6 +60,7 @@ import com.paladin.app.ui.theme.SurfaceCard
 import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
+import java.io.File
 
 @Composable
 fun DetailInfoDialog(
@@ -350,6 +362,48 @@ private fun ItemHeader(item: Item) {
 
 @Composable
 private fun ItemBody(item: Item) {
+    val context = LocalContext.current
+    var fullscreenImagePath by remember { mutableStateOf<String?>(null) }
+
+    // Item Images Gallery (antippbar für Vollbild mit Pinch-to-Zoom)
+    if (item.imagePaths.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            item.imagePaths.forEachIndexed { idx, path ->
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(File(path))
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "${item.name} Bild ${idx + 1}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(if (item.imagePaths.size == 1) 140.dp else 104.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(
+                            width = if (idx == 0) 2.dp else 1.dp,
+                            color = if (idx == 0) PaladinGold else BorderDark,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { fullscreenImagePath = path }
+                )
+            }
+        }
+    }
+
+    fullscreenImagePath?.let { path ->
+        FullscreenImageDialog(
+            imageModel = File(path),
+            contentDescription = item.name,
+            onDismiss = { fullscreenImagePath = null }
+        )
+    }
+
     // Quick-Stats Grid
     Column(
         modifier = Modifier

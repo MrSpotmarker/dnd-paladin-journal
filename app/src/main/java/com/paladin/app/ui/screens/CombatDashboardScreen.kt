@@ -135,6 +135,52 @@ fun CombatDashboardScreen(
                         )
                     )
                 )
+            },
+            onShowPassivePerceptionDetail = {
+                val wisMod = stats.modifiers[Ability.WISDOM] ?: 0
+                val isPercProficient = com.paladin.app.model.Skill.PERCEPTION in character.proficientSkills
+                val percMod = stats.skillModifiers[com.paladin.app.model.Skill.PERCEPTION] ?: wisMod
+                val props = buildList {
+                    add("Basiswert" to "10")
+                    add("Weisheit (WIS)" to Ability.formatModifier(wisMod))
+                    if (isPercProficient) {
+                        add("Übungsbonus (Wahrnehmung)" to "+${stats.proficiencyBonus}")
+                    }
+                    add("Gesamt" to "${stats.passivePerception}")
+                }
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Passive Wahrnehmung",
+                        subtitle = "Passive Perception (D&D 2024)",
+                        badge = "Wert: ${stats.passivePerception}",
+                        icon = "👁️",
+                        description = "Deine Passive Wahrnehmung entspricht einem durchschnittlichen Wahrnehmungswurf (10 + Wahrnehmungs-Modifikator ${Ability.formatModifier(percMod)}). Der Spielleiter nutzt diesen Wert, um geheim zu prüfen, ob du versteckte Gefahren, Fallen oder schleichende Gegner bemerkst.",
+                        keyProperties = props
+                    )
+                )
+            },
+            onShowSpellDcDetail = {
+                val props = buildList {
+                    add("Basiswert" to "8")
+                    add("Übungsbonus (PB)" to "+${stats.proficiencyBonus}")
+                    add("Charisma (CHA)" to Ability.formatModifier(chaMod))
+                    if (character.dmOverrides.spellDcBonus != 0) {
+                        val sign = if (character.dmOverrides.spellDcBonus > 0) "+" else ""
+                        add("DM-Override Bonus" to "$sign${character.dmOverrides.spellDcBonus}")
+                    }
+                    add("Gesamt (Spell Save DC)" to "${stats.spellSaveDc}")
+                    add("Zauberangriffsbonus" to Ability.formatModifier(stats.spellAttackBonus))
+                }
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Zauber-Rettungswurf-DC",
+                        subtitle = "Spell Save DC (Paladin • Charisma)",
+                        badge = "DC ${stats.spellSaveDc}",
+                        icon = "✨",
+                        description = "Wenn einer deiner Zauber oder Klassenmerkmale ein Ziel zu einem Rettungswurf zwingt, muss der Gegner mindestens deinen Zauber-DC (${stats.spellSaveDc}) würfeln, um dem Effekt zu widerstehen oder ihn abzuschwächen.",
+                        keyProperties = props
+                    )
+                )
             }
         )
 

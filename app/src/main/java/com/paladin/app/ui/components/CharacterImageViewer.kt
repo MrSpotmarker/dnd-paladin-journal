@@ -11,31 +11,43 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -112,7 +124,8 @@ fun CharacterFullImageDialog(
 }
 
 /**
- * Universal full-screen animated dialog with bounce / spring animation.
+ * Universal full-screen animated dialog with bounce / spring animation,
+ * pinch-to-zoom (1x–5x), panning when zoomed, and double-tap zoom.
  * Accepts any image model supported by Coil (Uri, File, String path, or Int resId).
  */
 @Composable
@@ -122,6 +135,9 @@ fun FullscreenImageDialog(
     onDismiss: () -> Unit
 ) {
     var visible by remember { mutableStateOf(false) }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     LaunchedEffect(Unit) { visible = true }
 
@@ -132,32 +148,76 @@ fun FullscreenImageDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.85f))
-                .clickable { onDismiss() },
+                .background(Color.Black.copy(alpha = 0.92f))
+                .onSizeChanged { containerSize = it }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = {
+                            if (scale <= 1.05f) {
+                                onDismiss()
+                            }
+                        },
+                        onDoubleTap = {
+                            if (scale > 1.05f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.5f
+                                offset = Offset.Zero
+                            }
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val oldScale = scale
+                        val newScale = (scale * zoom).coerceIn(1f, 5f)
+                        scale = newScale
+                        if (newScale > 1f) {
+                            val scaleRatio = if (oldScale > 0f) newScale / oldScale else 1f
+                            val maxX = (containerSize.width * (newScale - 1f)) / 2f
+                            val maxY = (containerSize.height * (newScale - 1f)) / 2f
+                            val newX = (offset.x * scaleRatio + pan.x).coerceIn(-maxX, maxX)
+                            val newY = (offset.y * scaleRatio + pan.y).coerceIn(-maxY, maxY)
+                            offset = Offset(newX, newY)
+                        } else {
+                            offset = Offset.Zero
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             AnimatedVisibility(
                 visible = visible,
                 enter = fadeIn() + scaleIn(
-                    initialScale = 0.7f,
+                    initialScale = 0.85f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
                     )
                 ),
-                exit = scaleOut(targetScale = 0.7f) + fadeOut()
+                exit = scaleOut(targetScale = 0.85f) + fadeOut()
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .fillMaxSize()
+                        .padding(12.dp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
                     if (imageModel is Int) {
                         Image(
                             painter = painterResource(id = imageModel),
                             contentDescription = contentDescription,
-                            contentScale = ContentScale.FillWidth,
-                            modifier = Modifier.fillMaxWidth()
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp))
                         )
                     } else {
                         AsyncImage(
@@ -166,26 +226,52 @@ fun FullscreenImageDialog(
                                 .crossfade(true)
                                 .build(),
                             contentDescription = contentDescription,
-                            contentScale = ContentScale.FillWidth,
-                            modifier = Modifier.fillMaxWidth()
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp))
                         )
                     }
+                }
+            }
 
-                    // Close button
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(36.dp)
-                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Schließen",
-                            tint = Color.White
-                        )
-                    }
+            // Fixed Close button (stays pinned regardless of zoom/pan)
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(16.dp)
+                    .size(40.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Schließen",
+                    tint = Color.White
+                )
+            }
+
+            // Subtle zoom-reset pill when zoomed in
+            if (scale > 1.05f) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 24.dp)
+                        .clickable {
+                            scale = 1f
+                            offset = Offset.Zero
+                        }
+                ) {
+                    Text(
+                        text = "${"%.1f".format(scale)}x • Zurücksetzen",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
                 }
             }
         }

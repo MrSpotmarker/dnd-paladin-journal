@@ -10,6 +10,7 @@ import com.paladin.app.model.Item
 import com.paladin.app.model.ItemEffect
 import com.paladin.app.model.ItemType
 import com.paladin.app.model.JournalEntry
+import com.paladin.app.model.Skill
 import com.paladin.app.model.Species
 import com.paladin.app.model.WeaponMastery
 import org.junit.Assert.assertEquals
@@ -552,6 +553,71 @@ class CharacterStatsEngineTest {
         assertTrue(names.contains("Schild"))
         assertTrue(names.any { it.contains("Defense") || it.contains("Verteidigung") })
         assertTrue(names.any { it.contains("Shield of Faith") || it.contains("Glaubensschild") })
+    }
+
+    @Test
+    fun testPassivePerceptionCalculation() {
+        val baseChar = CharacterSheet(
+            level = 1, // PB +2
+            baseAbilityScores = AbilityScores(wisdom = 14), // WIS +2
+            proficientSkills = emptySet()
+        )
+        assertEquals(12, CharacterStatsEngine.calculate(baseChar).passivePerception)
+
+        val proficientChar = baseChar.copy(
+            level = 5, // PB +3
+            proficientSkills = setOf(Skill.PERCEPTION)
+        )
+        // 10 + 2 (WIS) + 3 (PB) = 15
+        assertEquals(15, CharacterStatsEngine.calculate(proficientChar).passivePerception)
+    }
+
+    @Test
+    fun testSpellSaveDcWithDmOverride() {
+        val character = CharacterSheet(
+            level = 5, // PB +3
+            baseAbilityScores = AbilityScores(charisma = 18), // CHA +4
+            dmOverrides = DmOverrides(spellDcBonus = 2)
+        )
+        // 8 + 3 (PB) + 4 (CHA) + 2 (DM Override) = 17
+        assertEquals(17, CharacterStatsEngine.calculate(character).spellSaveDc)
+    }
+
+    @Test
+    fun testItemImagePathsDefaultAndReordering() {
+        val defaultItem = Item(id = "item_1", name = "Amulett", type = ItemType.MAGIC_ITEM)
+        assertTrue(defaultItem.imagePaths.isEmpty())
+
+        val withImages = defaultItem.copy(imagePaths = listOf("/img/a.jpg", "/img/b.jpg", "/img/c.jpg"))
+        assertEquals("/img/a.jpg", withImages.imagePaths.first())
+
+        val reordered = withImages.copy(imagePaths = listOf("/img/b.jpg", "/img/a.jpg", "/img/c.jpg"))
+        assertEquals("/img/b.jpg", reordered.imagePaths.first())
+        assertEquals(3, reordered.imagePaths.size)
+    }
+
+    @Test
+    fun testIconifySearchQuerySuggestions() {
+        assertEquals(
+            "broadsword",
+            com.paladin.app.data.online.IconifyGameIconsRepository.suggestSearchQuery("Langschwert +1", ItemType.WEAPON)
+        )
+        assertEquals(
+            "health potion",
+            com.paladin.app.data.online.IconifyGameIconsRepository.suggestSearchQuery("Großer Heiltrank", ItemType.POTION)
+        )
+        assertEquals(
+            "cloak protection",
+            com.paladin.app.data.online.IconifyGameIconsRepository.suggestSearchQuery("Cloak of Protection", ItemType.MAGIC_ITEM)
+        )
+        assertEquals(
+            "shield",
+            com.paladin.app.data.online.IconifyGameIconsRepository.suggestSearchQuery("", ItemType.SHIELD)
+        )
+        assertEquals(
+            "https://api.iconify.design/game-icons/broadsword.svg?color=%23D4AF37",
+            com.paladin.app.data.online.IconifyGameIconsRepository.getSvgPreviewUrl("game-icons:broadsword")
+        )
     }
 }
 

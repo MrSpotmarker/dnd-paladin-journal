@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -66,16 +67,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.paladin.app.data.ItemImageManager
 import com.paladin.app.data.online.OnlineSearchCategory
 import com.paladin.app.model.DetailItem
 import com.paladin.app.model.Item
 import com.paladin.app.model.ItemType
 import com.paladin.app.ui.CharacterViewModel
 import com.paladin.app.ui.components.EditMoneyDialog
+import com.paladin.app.ui.components.FullscreenImageDialog
+import com.paladin.app.ui.components.ItemImagesEditor
 import com.paladin.app.ui.components.OnlineSearchDialog
 import com.paladin.app.ui.theme.BorderBrass
 import com.paladin.app.ui.theme.BorderDark
@@ -95,6 +103,7 @@ import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 enum class InventoryCategoryFilter(val label: String, val icon: String) {
@@ -119,6 +128,7 @@ fun InventoryScreen(
     var showOnlineSearchDialog by remember { mutableStateOf(false) }
     var showEditMoneyDialog by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf(InventoryCategoryFilter.ALL) }
+    var selectedFullscreenImage by remember { mutableStateOf<String?>(null) }
 
     val filteredItems = remember(character.inventory, selectedFilter) {
         when (selectedFilter) {
@@ -299,7 +309,8 @@ fun InventoryScreen(
                         onUpdateQuantity = { newQty -> viewModel.updateItemQuantity(item.id, newQty) },
                         onEdit = { viewModel.startEditingItem(item) },
                         onDelete = { viewModel.removeItem(item.id) },
-                        onShowDetail = { viewModel.showDetail(DetailItem.ItemInfo(item)) }
+                        onShowDetail = { viewModel.showDetail(DetailItem.ItemInfo(item)) },
+                        onImageClick = { path -> selectedFullscreenImage = path }
                     )
                 }
             }
@@ -337,6 +348,14 @@ fun InventoryScreen(
             }
         )
     }
+
+    selectedFullscreenImage?.let { imagePath ->
+        FullscreenImageDialog(
+            imageModel = File(imagePath),
+            contentDescription = "Gegenstand Bild",
+            onDismiss = { selectedFullscreenImage = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -348,8 +367,10 @@ fun InventoryItemRow(
     onUpdateQuantity: (Int) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onShowDetail: () -> Unit = {}
+    onShowDetail: () -> Unit = {},
+    onImageClick: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var isExpanded by remember { mutableStateOf(false) }
     val arrowRotation by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f, label = "arrowRotation")
 
@@ -376,12 +397,29 @@ fun InventoryItemRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Name & Badges
+                // Name & Badges (mit optionalem Thumbnail aus erstem Bild)
                 Row(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val thumbnailPath = item.imagePaths.firstOrNull()
+                    if (thumbnailPath != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(File(thumbnailPath))
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = "${item.name} Thumbnail",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .border(1.dp, PaladinGold.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                .clickable { onImageClick(thumbnailPath) }
+                        )
+                    }
+
                     Text(
                         text = item.name,
                         fontSize = 15.sp,
@@ -477,6 +515,37 @@ fun InventoryItemRow(
                             color = TextPrimary.copy(alpha = 0.9f),
                             lineHeight = 16.sp
                         )
+                    }
+
+                    // Alle angehängten Bilder im aufgeklappten Bereich
+                    if (item.imagePaths.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            item.imagePaths.forEachIndexed { idx, path ->
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(File(path))
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = "${item.name} Bild ${idx + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(
+                                            width = if (idx == 0) 1.5.dp else 1.dp,
+                                            color = if (idx == 0) PaladinGold else BorderDark,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable { onImageClick(path) }
+                                )
+                            }
+                        }
                     }
 
                     // Aktionen-Leiste: [- 1 +], Anlegen, Details, Edit, Löschen
@@ -606,11 +675,21 @@ fun AddItemDialog(
     var customDesc by remember { mutableStateOf("") }
     var customWeight by remember { mutableStateOf("0.5") }
     var customQuantity by remember { mutableStateOf("1") }
+    var customImagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
     var isCustomAdded by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
+    fun cleanupCustomImages() {
+        if (!isCustomAdded) {
+            customImagePaths.forEach { ItemImageManager.deleteImageLocally(it) }
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            cleanupCustomImages()
+            onDismiss()
+        },
         title = {
             Text(text = "Gegenstand hinzufügen", color = PaladinGold, fontWeight = FontWeight.Bold)
         },
@@ -681,104 +760,124 @@ fun AddItemDialog(
                         }
                     }
                 } else {
-                    OutlinedTextField(
-                        value = customName,
-                        onValueChange = { customName = it },
-                        label = { Text("Name") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // Category selection
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Kategorie", fontSize = 11.sp, color = TextSecondary)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                ItemType.POTION to "🧪 Zaubertrank",
-                                ItemType.CONSUMABLE to "🌿 Pflanze / Zutat",
-                                ItemType.GEAR to "🎒 Ausrüstung",
-                                ItemType.WEAPON to "⚔️ Waffe",
-                                ItemType.ARMOR to "🛡️ Rüstung",
-                                ItemType.MAGIC_ITEM to "💍 Magisch"
-                            ).forEach { (type, label) ->
-                                FilterChip(
-                                    selected = customType == type,
-                                    onClick = { customType = type },
-                                    label = { Text(label, fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = PaladinGold,
-                                        selectedLabelColor = DarkNavyBackground,
-                                        containerColor = SurfaceCardHighlight,
-                                        labelColor = TextPrimary
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedTextField(
-                            value = customQuantity,
-                            onValueChange = { if (it.isEmpty() || it.matches(Regex("""^\d*$"""))) customQuantity = it },
-                            label = { Text("Anzahl") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            value = customName,
+                            onValueChange = { customName = it },
+                            label = { Text("Name") },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = customWeight,
-                            onValueChange = { customWeight = it },
-                            label = { Text("Gewicht/Stk (lbs)") },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = customDesc,
-                        onValueChange = { customDesc = it },
-                        label = { Text("Beschreibung / Effekte") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = {
-                            if (customName.isNotBlank() && !isCustomAdded) {
-                                onAdd(
-                                    Item(
-                                        id = UUID.randomUUID().toString(),
-                                        name = customName.trim(),
-                                        type = customType,
-                                        description = customDesc.trim(),
-                                        weightLbs = customWeight.toDoubleOrNull() ?: 1.0,
-                                        quantity = customQuantity.toIntOrNull()?.coerceAtLeast(1) ?: 1
+
+                        // Category selection
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Kategorie", fontSize = 11.sp, color = TextSecondary)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    ItemType.POTION to "🧪 Zaubertrank",
+                                    ItemType.CONSUMABLE to "🌿 Pflanze / Zutat",
+                                    ItemType.GEAR to "🎒 Ausrüstung",
+                                    ItemType.WEAPON to "⚔️ Waffe",
+                                    ItemType.ARMOR to "🛡️ Rüstung",
+                                    ItemType.MAGIC_ITEM to "💍 Magisch"
+                                ).forEach { (type, label) ->
+                                    FilterChip(
+                                        selected = customType == type,
+                                        onClick = { customType = type },
+                                        label = { Text(label, fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = PaladinGold,
+                                            selectedLabelColor = DarkNavyBackground,
+                                            containerColor = SurfaceCardHighlight,
+                                            labelColor = TextPrimary
+                                        )
                                     )
-                                )
-                                isCustomAdded = true
-                                coroutineScope.launch {
-                                    delay(600L)
-                                    onDismiss()
                                 }
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isCustomAdded && customName.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isCustomAdded) ProficiencyGreen else PaladinGold,
-                            contentColor = if (isCustomAdded) Color.White else DarkNavyBackground
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customQuantity,
+                                onValueChange = { if (it.isEmpty() || it.matches(Regex("""^\d*$"""))) customQuantity = it },
+                                label = { Text("Anzahl") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = customWeight,
+                                onValueChange = { customWeight = it },
+                                label = { Text("Gewicht/Stk (lbs)") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = customDesc,
+                            onValueChange = { customDesc = it },
+                            label = { Text("Beschreibung / Effekte") },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                    ) {
-                        Text(if (isCustomAdded) "✓ Added" else "Gegenstand erstellen", fontWeight = FontWeight.Bold)
+
+                        ItemImagesEditor(
+                            imagePaths = customImagePaths,
+                            onImagePathsChange = { customImagePaths = it },
+                            itemName = customName,
+                            itemType = customType
+                        )
+
+                        Button(
+                            onClick = {
+                                if (customName.isNotBlank() && !isCustomAdded) {
+                                    onAdd(
+                                        Item(
+                                            id = UUID.randomUUID().toString(),
+                                            name = customName.trim(),
+                                            type = customType,
+                                            description = customDesc.trim(),
+                                            weightLbs = customWeight.toDoubleOrNull() ?: 1.0,
+                                            quantity = customQuantity.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                                            imagePaths = customImagePaths
+                                        )
+                                    )
+                                    isCustomAdded = true
+                                    coroutineScope.launch {
+                                        delay(600L)
+                                        onDismiss()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isCustomAdded && customName.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isCustomAdded) ProficiencyGreen else PaladinGold,
+                                contentColor = if (isCustomAdded) Color.White else DarkNavyBackground
+                            )
+                        ) {
+                            Text(if (isCustomAdded) "✓ Added" else "Gegenstand erstellen", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Schließen", color = TextSecondary) }
+            TextButton(onClick = {
+                cleanupCustomImages()
+                onDismiss()
+            }) { Text("Schließen", color = TextSecondary) }
         }
     )
 }

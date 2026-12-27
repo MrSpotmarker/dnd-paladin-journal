@@ -74,8 +74,10 @@ dependencies {
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // Coil – Image loading (für benutzerdefinierte Charakterbilder)
+    // Coil – Image loading (für benutzerdefinierte Charakterbilder & Iconify SVGs)
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-svg:2.7.0")
+    implementation("com.caverock:androidsvg-aar:1.4")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
 
     // Testing
