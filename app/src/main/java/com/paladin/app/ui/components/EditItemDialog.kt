@@ -60,6 +60,7 @@ import com.paladin.app.model.ArmorType
 import com.paladin.app.model.Item
 import com.paladin.app.model.ItemType
 import com.paladin.app.model.WeaponMastery
+import com.paladin.app.ui.components.inventory.ItemEffectsEditor
 import com.paladin.app.ui.theme.BorderDark
 import com.paladin.app.ui.theme.ChaunteaGreen
 import com.paladin.app.ui.theme.DarkNavyBackground
@@ -89,6 +90,7 @@ fun EditItemDialog(
     var weightText by remember { mutableStateOf(if (item.weightLbs % 1.0 == 0.0) item.weightLbs.toInt().toString() else item.weightLbs.toString()) }
     var quantityText by remember { mutableStateOf(item.quantity.toString()) }
     var requiresAttunement by remember { mutableStateOf(item.requiresAttunement) }
+    var effects by remember { mutableStateOf(item.effects) }
     var imagePaths by remember { mutableStateOf(item.imagePaths) }
     val newlyAddedPaths = remember { mutableStateListOf<String>() }
 
@@ -151,7 +153,8 @@ fun EditItemDialog(
             isReach = if (type == ItemType.WEAPON) isReach else false,
             isTwoHanded = if (type == ItemType.WEAPON) isTwoHanded else false,
 
-            // Bilder
+            // Magische Effekte & Bilder
+            effects = effects,
             imagePaths = imagePaths
         )
     }
@@ -407,7 +410,7 @@ fun EditItemDialog(
                             }
 
                             // Mastery Selection
-                            Text("Waffenmeisterschaft (2024 Mastery)", fontSize = 11.sp, color = TextSecondary)
+                            Text("Waffenmeisterschaft (Mastery)", fontSize = 11.sp, color = TextSecondary)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -494,6 +497,12 @@ fun EditItemDialog(
                             }
                         }
                     }
+
+                    // Magische Effekte & Boni
+                    ItemEffectsEditor(
+                        effects = effects,
+                        onEffectsChange = { effects = it }
+                    )
 
                     // Attunement
                     Surface(

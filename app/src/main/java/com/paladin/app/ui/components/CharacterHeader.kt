@@ -53,6 +53,7 @@ import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CharacterHeader(
     character: CharacterSheet,
@@ -64,7 +65,11 @@ fun CharacterHeader(
     onShowInspirationDetail: () -> Unit = {},
     onShowSpeciesDetail: () -> Unit = {},
     onShowPassivePerceptionDetail: () -> Unit = {},
-    onShowSpellDcDetail: () -> Unit = {}
+    onShowSpellDcDetail: () -> Unit = {},
+    onShowInitiativeDetail: () -> Unit = {},
+    onShowPbDetail: () -> Unit = {},
+    onShowSpeedDetail: () -> Unit = {},
+    onShowHitDiceDetail: () -> Unit = {}
 ) {
     var showAcBreakdownDialog by remember { mutableStateOf(false) }
 
@@ -115,7 +120,10 @@ fun CharacterHeader(
                             text = subtitleParts.joinToString(" • "),
                             fontSize = 13.sp,
                             color = PaladinGold,
-                            modifier = Modifier.clickable { onShowSpeciesDetail() }
+                            modifier = Modifier.combinedClickable(
+                                onClick = { onShowSpeciesDetail() },
+                                onLongClick = { onShowSpeciesDetail() }
+                            )
                         )
                     }
                 }
@@ -147,36 +155,43 @@ fun CharacterHeader(
                 HeaderStatItem(
                     label = "AC",
                     value = "${stats.armorClass}",
+                    onClick = { showAcBreakdownDialog = true },
                     onLongClick = { showAcBreakdownDialog = true },
                     modifier = Modifier.weight(1f)
                 )
                 HeaderStatItem(
                     label = "PB",
                     value = "+${stats.proficiencyBonus}",
+                    onClick = onShowPbDetail,
+                    onLongClick = onShowPbDetail,
                     modifier = Modifier.weight(1f)
                 )
                 HeaderStatItem(
                     label = "Bewegung",
                     value = "${stats.speedFt} ft",
+                    onClick = onShowSpeedDetail,
+                    onLongClick = onShowSpeedDetail,
                     modifier = Modifier.weight(1f)
                 )
                 HeaderStatItem(
                     label = "Trefferwürfel",
                     value = "${stats.remainingHitDice}/${stats.maxHitDice} d10",
+                    onClick = onShowHitDiceDetail,
+                    onLongClick = onShowHitDiceDetail,
                     modifier = Modifier.weight(1f)
                 )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Subtle Secondary Stats Strip: Passive Perception & Spell Save DC
+            // Subtle Secondary Stats Strip: Initiative, Passive Perception & Spell Save DC
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(SurfaceCardHighlight.copy(alpha = 0.45f))
                     .border(1.dp, BorderDark.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -184,20 +199,23 @@ fun CharacterHeader(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { onShowPassivePerceptionDetail() }
+                        .combinedClickable(
+                            onClick = { onShowInitiativeDetail() },
+                            onLongClick = { onShowInitiativeDetail() }
+                        )
                         .padding(vertical = 1.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "👁️ Pass. Wahrnehmung: ",
-                        fontSize = 11.sp,
+                        text = "⚡ Ini: ",
+                        fontSize = 10.5.sp,
                         color = TextSecondary,
                         maxLines = 1
                     )
                     Text(
-                        text = "${stats.passivePerception}",
-                        fontSize = 11.5.sp,
+                        text = com.paladin.app.model.Ability.formatModifier(stats.initiative),
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = PaladinGold
                     )
@@ -205,29 +223,65 @@ fun CharacterHeader(
 
                 Text(
                     text = "•",
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     color = BorderDark,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    modifier = Modifier.padding(horizontal = 2.dp)
                 )
 
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { onShowSpellDcDetail() }
+                        .combinedClickable(
+                            onClick = { onShowPassivePerceptionDetail() },
+                            onLongClick = { onShowPassivePerceptionDetail() }
+                        )
+                        .padding(vertical = 1.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "👁️ Wahrn.: ",
+                        fontSize = 10.5.sp,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${stats.passivePerception}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaladinGold
+                    )
+                }
+
+                Text(
+                    text = "•",
+                    fontSize = 10.sp,
+                    color = BorderDark,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(
+                            onClick = { onShowSpellDcDetail() },
+                            onLongClick = { onShowSpellDcDetail() }
+                        )
                         .padding(vertical = 1.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "✨ Zauber-DC: ",
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         color = TextSecondary,
                         maxLines = 1
                     )
                     Text(
                         text = "${stats.spellSaveDc}",
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = PaladinGold
                     )
@@ -250,7 +304,10 @@ fun CharacterHeader(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onShowInspirationDetail() },
+                        .combinedClickable(
+                            onClick = { onShowInspirationDetail() },
+                            onLongClick = { onShowInspirationDetail() }
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -393,6 +450,7 @@ fun HeaderStatItem(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null
 ) {
     Surface(
@@ -400,9 +458,9 @@ fun HeaderStatItem(
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, BorderDark.copy(alpha = 0.6f)),
         modifier = modifier.then(
-            if (onLongClick != null) {
+            if (onClick != null || onLongClick != null) {
                 Modifier.combinedClickable(
-                    onClick = {},
+                    onClick = { onClick?.invoke() },
                     onLongClick = onLongClick
                 )
             } else {

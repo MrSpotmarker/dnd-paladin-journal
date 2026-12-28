@@ -57,7 +57,7 @@ fun SummaryStepCard(
                 color = PaladinGold
             )
             Text(
-                text = "Stufe 1 ${species.displayName}-Paladin (2024 Regeln)",
+                text = "Stufe 1 ${species.displayName}-Paladin",
                 fontSize = 13.sp,
                 color = TextSecondary
             )

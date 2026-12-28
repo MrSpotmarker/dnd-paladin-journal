@@ -56,7 +56,7 @@ enum class AppTab(val title: String, val icon: ImageVector) {
     SPELLS("Zauber", Icons.Default.AutoStories),
     INVENTORY("Inventar", Icons.Default.Backpack),
     JOURNAL("Tagebuch", Icons.Default.Book),
-    SETTINGS("Stufe & DM", Icons.Default.Settings)
+    SETTINGS("Einstellungen", Icons.Default.Settings)
 }
 
 class MainActivity : ComponentActivity() {

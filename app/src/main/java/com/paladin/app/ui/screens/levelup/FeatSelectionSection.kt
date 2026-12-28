@@ -125,7 +125,7 @@ fun FeatSelectionSection(
                     text = when {
                         isGeneralOverLimit -> "Zu viele Allgemeine Talente für Stufe $selectedLevel (max. $generalMax). Stattdessen darf auch ein Herkunftstalent gewählt werden."
                         isFeatOverrun -> "Mehr Talente gewählt als Standard (+${selectedFeats.size - featLimit}). Kampfstil & eigene Fähigkeiten zählen nicht mit."
-                        else -> "D&D 2024: Statt eines Allgemeinen Talents darf auch ein weiteres Herkunftstalent gewählt werden."
+                        else -> "Statt eines Allgemeinen Talents darf auch ein weiteres Herkunftstalent gewählt werden."
                     },
                     fontSize = 10.5.sp,
                     color = if (hasSoftWarning) HealthRed.copy(alpha = 0.9f) else TextSecondary

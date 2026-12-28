@@ -84,7 +84,7 @@ import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 
 private enum class SearchTabMode(val label: String) {
-    ONLINE_API("🌐 SRD Live-Suche"),
+    ONLINE_API("🌐 Online-Suche"),
     WIKI_TEXT("📋 Wiki / Text-Import")
 }
 
@@ -145,7 +145,7 @@ fun OnlineSearchDialog(
                                 color = PaladinGold
                             )
                             Text(
-                                text = "Open5e SRD & Wiki-Schnellimport",
+                                text = "Online-Datenbank & Wiki-Schnellimport",
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
@@ -332,7 +332,7 @@ private fun ColumnScope.OnlineApiSearchContent(
                     Text("🔍", fontSize = 42.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Suche nach offiziellen D&D 5e / SRD Inhalten",
+                        text = "Suche nach Zaubern, Gegenständen & Talenten",
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         fontSize = 14.sp
@@ -372,7 +372,7 @@ private fun ColumnScope.OnlineApiSearchContent(
                     CircularProgressIndicator(color = PaladinGold, modifier = Modifier.size(36.dp))
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Durchsuche Open5e SRD Datenbank...",
+                        text = "Durchsuche Online-Datenbank...",
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
@@ -662,7 +662,7 @@ private fun WikiTextImportContent(
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(
-                    text = "💡 Nicht im freien SRD oder aus einem Wiki?",
+                    text = "💡 Nicht gefunden oder aus einem Wiki?",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = PaladinGold

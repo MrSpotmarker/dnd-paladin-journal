@@ -66,6 +66,8 @@ fun ChannelDivinityCard(
     maxUses: Int,
     oath: String?,
     chaMod: Int,
+    spellSaveDc: Int,
+    characterLevel: Int,
     activeBuffIds: Set<String>,
     canRegainSpellSlot: Boolean,
     onUse: () -> Unit,
@@ -80,6 +82,8 @@ fun ChannelDivinityCard(
 
     val hasDevotion = oath == null || oath.contains("Devotion", ignoreCase = true)
     val hasVengeance = oath == null || oath.contains("Vengeance", ignoreCase = true)
+    val hasAncients = oath?.contains("Ancients", ignoreCase = true) == true
+    val hasGlory = oath?.contains("Glory", ignoreCase = true) == true
 
     var isExpanded by remember { mutableStateOf(false) }
 
@@ -104,7 +108,7 @@ fun ChannelDivinityCard(
                         .combinedClickable(
                             onClick = { isExpanded = !isExpanded },
                             onLongClick = {
-                                onShowDetail(ChannelDivinityDetails.getGeneralChannelDivinityDetail(oath, maxUses, chaMod))
+                                onShowDetail(ChannelDivinityDetails.getGeneralChannelDivinityDetail(oath, maxUses, chaMod, spellSaveDc))
                             }
                         )
                 ) {
@@ -297,7 +301,6 @@ fun ChannelDivinityCard(
 
                     // Turn the Unholy (Devotion)
                     if (hasDevotion) {
-                        val turnDc = 8 + 2 + chaMod
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -312,8 +315,8 @@ fun ChannelDivinityCard(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(6.dp))
                                     .combinedClickable(
-                                        onClick = { onShowDetail(ChannelDivinityDetails.getTurnTheUnholyDetail(turnDc)) },
-                                        onLongClick = { onShowDetail(ChannelDivinityDetails.getTurnTheUnholyDetail(turnDc)) }
+                                        onClick = { onShowDetail(ChannelDivinityDetails.getTurnTheUnholyDetail(spellSaveDc)) },
+                                        onLongClick = { onShowDetail(ChannelDivinityDetails.getTurnTheUnholyDetail(spellSaveDc)) }
                                     )
                                     .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
                             ) {
@@ -324,7 +327,189 @@ fun ChannelDivinityCard(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "Aktion • Untote/Unholde fliehen 1 Min. (DC $turnDc)",
+                                    text = "Aktion • Untote/Unholde fliehen 1 Min. (DC $spellSaveDc)",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = onUse,
+                                enabled = remaining > 0,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text("Wirken", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // Nature's Wrath (Ancients)
+                    if (hasAncients) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceCardHighlight)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .combinedClickable(
+                                        onClick = { onShowDetail(ChannelDivinityDetails.getNaturesWrathDetail(spellSaveDc)) },
+                                        onLongClick = { onShowDetail(ChannelDivinityDetails.getNaturesWrathDetail(spellSaveDc)) }
+                                    )
+                                    .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
+                            ) {
+                                Text(
+                                    text = "🌿 Zorn der Natur (Nature's Wrath)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Aktion • Ziel in 15 ft festsetzen (DC $spellSaveDc)",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = onUse,
+                                enabled = remaining > 0,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text("Wirken", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // Oath of Glory options
+                    if (hasGlory) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceCardHighlight)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .combinedClickable(
+                                        onClick = { onShowDetail(ChannelDivinityDetails.getPeerlessAthleteDetail()) },
+                                        onLongClick = { onShowDetail(ChannelDivinityDetails.getPeerlessAthleteDetail()) }
+                                    )
+                                    .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
+                            ) {
+                                Text(
+                                    text = "🏆 Unvergleichlicher Athlet (Peerless Athlete)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Bonus-Aktion • 1 Std. Vorteil Athletik/Akrobatik",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = onUse,
+                                enabled = remaining > 0,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text("Wirken", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceCardHighlight)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .combinedClickable(
+                                        onClick = { onShowDetail(ChannelDivinityDetails.getInspiringSmiteDetail(characterLevel)) },
+                                        onLongClick = { onShowDetail(ChannelDivinityDetails.getInspiringSmiteDetail(characterLevel)) }
+                                    )
+                                    .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
+                            ) {
+                                Text(
+                                    text = "✨ Inspirierender Smite (Inspiring Smite)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "2d8 + $characterLevel Temp-HP nach Smite (30 ft)",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = onUse,
+                                enabled = remaining > 0,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text("Wirken", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // Abjure Foes (Stufe 9+ D&D 2024 Paladin)
+                    if (characterLevel >= 9) {
+                        val maxTargets = max(1, chaMod)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceCardHighlight)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .combinedClickable(
+                                        onClick = { onShowDetail(ChannelDivinityDetails.getAbjureFoesDetail(spellSaveDc, chaMod)) },
+                                        onLongClick = { onShowDetail(ChannelDivinityDetails.getAbjureFoesDetail(spellSaveDc, chaMod)) }
+                                    )
+                                    .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
+                            ) {
+                                Text(
+                                    text = "😨 Feinde abschrecken (Abjure Foes)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Aktion • Bis zu $maxTargets Ziele in 60 ft (DC $spellSaveDc)",
                                     fontSize = 10.sp,
                                     color = TextSecondary
                                 )
@@ -392,7 +577,7 @@ fun ChannelDivinityCard(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
                             .clickable {
-                                onShowDetail(ChannelDivinityDetails.getGeneralChannelDivinityDetail(oath, maxUses, chaMod))
+                                onShowDetail(ChannelDivinityDetails.getGeneralChannelDivinityDetail(oath, maxUses, chaMod, spellSaveDc))
                             }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.Center,

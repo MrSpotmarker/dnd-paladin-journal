@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,7 @@ import com.paladin.app.model.Spell
 import com.paladin.app.model.SpellSchool
 import com.paladin.app.ui.CharacterViewModel
 import com.paladin.app.ui.components.OnlineSearchDialog
+import com.paladin.app.ui.components.SearchFilterDialog
 import com.paladin.app.ui.theme.BorderBrass
 import com.paladin.app.ui.theme.BorderDark
 import com.paladin.app.ui.theme.ChaunteaGreenBright
@@ -91,8 +94,10 @@ fun SpellbookScreen(
 
     var selectedLevelFilter by remember { mutableStateOf<Int?>(null) }
     var visibilityFilter by remember { mutableStateOf(SpellVisibilityFilter.AVAILABLE) }
+    var searchQuery by remember { mutableStateOf("") }
     var showAddSpellDialog by remember { mutableStateOf(false) }
     var showOnlineSearchDialog by remember { mutableStateOf(false) }
+    var showSearchDialog by remember { mutableStateOf(false) }
 
     val allSpells = remember(srdSpells, character.customSpells) {
         srdSpells + character.customSpells
@@ -108,7 +113,8 @@ fun SpellbookScreen(
         CharacterStatsEngine.getMaxSpellLevelForLevel(character.level)
     }
 
-    val filteredSpells = remember(allSpells, selectedLevelFilter, visibilityFilter, maxSpellLevel, character.preparedSpellIds, alwaysPreparedMap) {
+    val filteredSpells = remember(allSpells, selectedLevelFilter, visibilityFilter, searchQuery, maxSpellLevel, character.preparedSpellIds, alwaysPreparedMap) {
+        val q = searchQuery.trim()
         allSpells
             .filter { spell ->
                 val isPreparedOrFixed = spell.id in character.preparedSpellIds || spell.id in alwaysPreparedMap
@@ -118,7 +124,10 @@ fun SpellbookScreen(
                     SpellVisibilityFilter.ALL -> true
                 }
                 val matchesLevel = selectedLevelFilter == null || spell.level == selectedLevelFilter
-                matchesVisibility && matchesLevel
+                val matchesQuery = q.isEmpty() ||
+                    spell.name.contains(q, ignoreCase = true) ||
+                    spell.description.contains(q, ignoreCase = true)
+                matchesVisibility && matchesLevel && matchesQuery
             }
             .sortedWith(
                 compareBy<Spell>(
@@ -170,6 +179,24 @@ fun SpellbookScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                IconButton(
+                    onClick = { showSearchDialog = true },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (searchQuery.isNotBlank()) PaladinGold.copy(alpha = 0.22f)
+                            else SurfaceCardHighlight.copy(alpha = 0.8f)
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Zauber suchen",
+                        tint = if (searchQuery.isNotBlank()) PaladinGold else TextSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
                 FilledTonalButton(
                     onClick = { showOnlineSearchDialog = true },
                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -219,12 +246,21 @@ fun SpellbookScreen(
             }
         }
 
-        // Filters: Visibility Mode (Standard = Verfügbar) + Grad-Chips
+        // Filters: Optionaler aktiver Such-Chip + Visibility Mode (Standard = Verfügbar) + Grad-Chips
         val availableLevels = if (visibilityFilter == SpellVisibilityFilter.ALL) 1..5 else 1..maxSpellLevel
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (searchQuery.isNotBlank()) {
+                item {
+                    FilterChip(
+                        selected = true,
+                        onClick = { searchQuery = "" },
+                        label = { Text("🔍 \"$searchQuery\" ✕", fontSize = 11.sp) }
+                    )
+                }
+            }
             SpellVisibilityFilter.entries.forEach { mode ->
                 item {
                     FilterChip(
@@ -290,6 +326,16 @@ fun SpellbookScreen(
                 )
             }
         }
+    }
+
+    if (showSearchDialog) {
+        SearchFilterDialog(
+            title = "Zauber suchen",
+            placeholder = "Name oder Beschreibung…",
+            initialQuery = searchQuery,
+            onDismiss = { showSearchDialog = false },
+            onApply = { searchQuery = it }
+        )
     }
 
     if (showAddSpellDialog) {
@@ -542,7 +588,7 @@ fun AddCustomSpellDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Neuen Zauber eintragen (PHB/Homebrew)", color = PaladinGold, fontWeight = FontWeight.Bold) },
+        title = { Text("Neuen Zauber eintragen", color = PaladinGold, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Zaubername") })
@@ -578,7 +624,7 @@ fun AddCustomSpellDialog(
                                 duration = duration,
                                 isConcentration = isConcentration,
                                 description = description,
-                                source = "Custom / PHB"
+                                source = "Eigen"
                             )
                         )
                     }

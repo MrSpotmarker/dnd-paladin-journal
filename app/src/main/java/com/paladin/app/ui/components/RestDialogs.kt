@@ -1,24 +1,53 @@
 package com.paladin.app.ui.components
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.paladin.app.ui.theme.*
+import com.paladin.app.ui.theme.BorderDark
+import com.paladin.app.ui.theme.DarkNavyBackground
+import com.paladin.app.ui.theme.LayOnHandsGreen
+import com.paladin.app.ui.theme.PaladinGold
+import com.paladin.app.ui.theme.PaladinGoldBright
+import com.paladin.app.ui.theme.SmiteBlue
+import com.paladin.app.ui.theme.SpellSlotPurple
+import com.paladin.app.ui.theme.SurfaceCardHighlight
+import com.paladin.app.ui.theme.TextPrimary
+import com.paladin.app.ui.theme.TextSecondary
 
 @Composable
 fun ShortRestDialog(
     remainingHitDice: Int,
     conMod: Int,
     onDismiss: () -> Unit,
-    onConfirm: (diceSpent: Int) -> Unit
+    onConfirm: (diceSpent: Int, rolledHp: Int) -> Unit
 ) {
     var diceToSpend by remember { mutableIntStateOf(if (remainingHitDice > 0) 1 else 0) }
+    var rolledHpText by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -92,6 +121,32 @@ fun ShortRestDialog(
                             }
                         }
                     }
+
+                    if (diceToSpend > 0) {
+                        val avgHp = maxOf(1, diceToSpend * (6 + conMod))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = rolledHpText,
+                                onValueChange = { input ->
+                                    rolledHpText = input.filter { it.isDigit() }
+                                },
+                                label = { Text("Gewürfelte HP (inkl. CON)", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = { rolledHpText = avgHp.toString() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("Schnitt ($avgHp)", fontSize = 11.sp)
+                            }
+                        }
+                    }
                 } else {
                     Text(
                         text = "Keine Trefferwürfel mehr vorhanden (0 d10).",
@@ -106,7 +161,7 @@ fun ShortRestDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "✨ 2024 Paladin Regel:\nDu regenerierst automatisch 1 verbrauchte Channel Divinity Nutzung!",
+                        text = "✨ Kurze Rast:\nDu regenerierst automatisch 1 verbrauchte Channel Divinity Nutzung!",
                         color = SmiteBlue,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(10.dp)
@@ -117,7 +172,8 @@ fun ShortRestDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(diceToSpend)
+                    val healed = if (diceToSpend > 0) (rolledHpText.toIntOrNull() ?: 0).coerceAtLeast(0) else 0
+                    onConfirm(diceToSpend, healed)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = LayOnHandsGreen)
             ) {
@@ -159,7 +215,6 @@ fun LongRestDialog(
                 Text(text = "✓ $recoveredDice Trefferwürfel (Hit Dice) regeneriert", fontSize = 13.sp, color = PaladinGold)
                 Text(text = "✓ Heroische Inspiration regeneriert (Mensch: 1)", fontSize = 13.sp, color = PaladinGoldBright)
                 Text(text = "✓ Temporary HP werden auf 0 gesetzt", fontSize = 13.sp, color = TextSecondary)
-                Text(text = "✓ Todes-Rettungswürfe zurückgesetzt", fontSize = 13.sp, color = TextSecondary)
             }
         },
         confirmButton = {

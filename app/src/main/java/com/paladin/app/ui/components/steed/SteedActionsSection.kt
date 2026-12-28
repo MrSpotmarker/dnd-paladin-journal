@@ -88,7 +88,7 @@ fun SteedActionsSection(
                 onShowDetail(
                     DetailItem.FeatureInfo(
                         title = "Reiten im Kampf (Controlled Mount)",
-                        subtitle = "D&D 2024 Reittier-Regeln",
+                        subtitle = "Reittier-Regeln",
                         badge = "Reittier-Aktion",
                         icon = "🐎",
                         description = "Während du auf dem Treuen Reittier reitest, fungiert es als kontrolliertes Reittier. Es bewegt sich in deinem Zug und hat seine eigene Aktion, die deine eigene Aktion nicht verbraucht!",
@@ -231,7 +231,7 @@ fun SteedActionsSection(
                 onShowDetail(
                     DetailItem.FeatureInfo(
                         title = "Lebensband (Life Bond)",
-                        subtitle = "D&D 2024 Reittier-Eigenschaft",
+                        subtitle = "Reittier-Eigenschaft",
                         badge = "Passive Eigenschaft",
                         icon = "🔗",
                         description = "Zwischen dir und deinem Treuen Reittier besteht eine unzerreißbare magische Lebensbindung.",

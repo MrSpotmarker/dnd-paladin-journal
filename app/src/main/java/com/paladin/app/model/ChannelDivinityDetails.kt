@@ -17,7 +17,7 @@ object ChannelDivinityDetails {
             badge = "$maxUses Ladung${if (maxUses > 1) "en" else ""}",
             icon = "⚡",
             keyProperties = listOf(
-                "Ladungen" to "$maxUses Nutzungen (D&D 2024 Regeln)",
+                "Ladungen" to "$maxUses Nutzungen",
                 "Kurze Rast" to "Regeneriert 1 verbrauchte Ladung",
                 "Lange Rast" to "Regeneriert alle Ladungen vollständig",
                 "Rückgewinnung" to "Harness Divine Power (Bonus-Aktion, 1 Slot zurück)"
@@ -28,7 +28,7 @@ object ChannelDivinityDetails {
                 "Vow of Enmity (Rache): Bonus-Aktion. Du wählst eine Kreatur innerhalb von 30 Fuß. Du hast 1 Minute lang VORTEIL auf alle Angriffswürfe gegen dieses Ziel.",
                 "Harness Divine Power: Bonus-Aktion. Wandelt 1 Channel Divinity Ladung in einen verbrauchten Zauberslot 1. Grades um."
             ),
-            description = "Als Paladin kanalisierst du göttliche Energie direkt von deiner Gottheit oder deinem heiligen Eid. Gemäß den D&D 2024 Regeln regenerierst du nun bereits bei jeder Kurzen Rast 1 verbrauchte Ladung zurück!"
+            description = "Als Paladin kanalisierst du göttliche Energie direkt von deiner Gottheit oder deinem heiligen Eid. Bereits bei jeder Kurzen Rast regenerierst du 1 verbrauchte Ladung zurück!"
         )
     }
 
@@ -72,7 +72,7 @@ object ChannelDivinityDetails {
             mechanicalBenefits = listOf(
                 "Als Bonus-Aktion sprichst du ein Gelübde der Feindschaft gegen eine Kreatur aus, die du innerhalb von 30 Fuß sehen kannst.",
                 "Du erhältst 1 Minute lang VORTEIL auf alle Angriffswürfe gegen diese Kreatur.",
-                "In den D&D 2024 Regeln: Wenn die markierte Kreatur stirbt oder auf 0 TP fällt, kannst du das Gelübde als Bonus-Aktion auf ein neues Ziel übertragen!"
+                "Wenn die markierte Kreatur stirbt oder auf 0 TP fällt, kannst du das Gelübde als Bonus-Aktion auf ein neues Ziel übertragen!"
             ),
             description = "Du fokussierst deinen unerbittlichen Zorn auf einen einzelnen Feind. Jeder deiner Hiebe sucht zielsicher seine Schwachstellen."
         )
@@ -88,7 +88,7 @@ object ChannelDivinityDetails {
                 "Aktionstyp" to "Bonus-Aktion",
                 "Verbrauch" to "1 Channel Divinity Ladung",
                 "Effekt" to "Regeneriert 1 verbrauchten Zauberslot",
-                "Regel" to "D&D 2024 / Tasha's Cauldron of Everything"
+                "Regel" to "Optionale Paladin-Fähigkeit"
             ),
             mechanicalBenefits = listOf(
                 "Du berührst dein heiliges Symbol, sprichst ein kurzes Gebet und wendest eine Nutzung deiner Göttlichen Macht (Channel Divinity) auf.",
@@ -126,7 +126,7 @@ object ChannelDivinityDetails {
             badge = "Bonus-Aktion",
             icon = "👁️",
             keyProperties = listOf(
-                "Aktionstyp" to "Bonus-Aktion (D&D 2024)",
+                "Aktionstyp" to "Bonus-Aktion",
                 "Reichweite" to "60 Fuß",
                 "Dauer" to "Bis zum Ende deines nächsten Zuges"
             ),
@@ -135,6 +135,86 @@ object ChannelDivinityDetails {
                 "Du spürst die Präsenz von geweihtem oder entweihtem Boden (wie durch den Zauber Hallow)."
             ),
             description = "Die Gegenwart starken Bösen registriert sich in deinen Sinnen wie ein übler Geruch, und mächtiges Gutes klingt wie himmlische Musik in deinen Ohren."
+        )
+    }
+
+    fun getAbjureFoesDetail(dc: Int, chaMod: Int): DetailItem.FeatureInfo {
+        val maxTargets = max(1, chaMod)
+        return DetailItem.FeatureInfo(
+            title = "Feinde abschrecken (Abjure Foes)",
+            subtitle = "Klassenmerkmal Paladin (Stufe 9) • Channel Divinity",
+            badge = "Aktion • DC $dc",
+            icon = "😨",
+            keyProperties = listOf(
+                "Aktionstyp" to "Aktion (1 Channel Divinity Ladung)",
+                "Reichweite" to "60 Fuß",
+                "Ziele" to "Bis zu $maxTargets Kreaturen (= CHA-Modifikator)",
+                "Rettungswurf" to "Weisheit DC $dc",
+                "Dauer" to "1 Minute (oder bis Ziel Schaden nimmt)"
+            ),
+            mechanicalBenefits = listOf(
+                "Bei misslungenem Rettungswurf ist die Kreatur verängstigt (Frightened) und verlangsamt: Sie kann in ihrem Zug nur entweder eine Aktion oder eine Bewegung ausführen (oder eine Bonus-Aktion).",
+                "Endet vorzeitig, sobald die Kreatur Schaden erleidet."
+            ),
+            description = "Du präsentierst dein heiliges Symbol und treibst bis zu $maxTargets Feinden im Umkreis von 60 Fuß göttliche Furcht ein."
+        )
+    }
+
+    fun getNaturesWrathDetail(dc: Int): DetailItem.FeatureInfo {
+        return DetailItem.FeatureInfo(
+            title = "Zorn der Natur (Nature's Wrath)",
+            subtitle = "Eid der Uralten (Oath of the Ancients) • Channel Divinity",
+            badge = "Aktion • DC $dc",
+            icon = "🌿",
+            keyProperties = listOf(
+                "Aktionstyp" to "Aktion",
+                "Reichweite" to "15 Fuß (1 Kreatur)",
+                "Rettungswurf" to "Stärke oder Geschicklichkeit DC $dc",
+                "Effekt" to "Festgesetzt (Restrained) für 1 Minute"
+            ),
+            mechanicalBenefits = listOf(
+                "Spektrale Ranken umschlingen eine Kreatur in 15 Fuß.",
+                "Bei Fehlschlag ist sie festgesetzt (Restrained) und darf den Rettungswurf am Ende jedes eigenen Zugs wiederholen."
+            ),
+            description = "Die Macht der Natur schlingt sich als lebendige Ranken um deinen Gegner und hält ihn an Ort und Stelle fest."
+        )
+    }
+
+    fun getPeerlessAthleteDetail(): DetailItem.FeatureInfo {
+        return DetailItem.FeatureInfo(
+            title = "Unvergleichlicher Athlet (Peerless Athlete)",
+            subtitle = "Eid des Ruhms (Oath of Glory) • Channel Divinity",
+            badge = "Bonus-Aktion • 1 Std.",
+            icon = "🏆",
+            keyProperties = listOf(
+                "Aktionstyp" to "Bonus-Aktion",
+                "Dauer" to "1 Stunde",
+                "Vorteil" to "Athletik- und Akrobatik-Würfe",
+                "Sprungweite" to "+10 Fuß auf Weit- und Hochsprung"
+            ),
+            mechanicalBenefits = listOf(
+                "1 Stunde lang hast du Vorteil auf Stärke- (Athletik) und Geschicklichkeits- (Akrobatik) Würfe.",
+                "Deine Traglast zum Heben, Ziehen und Schieben verdoppelt sich."
+            ),
+            description = "Göttliche Kraft durchströmt deine Muskeln und lässt dich übermenschliche athletische Leistungen vollbringen."
+        )
+    }
+
+    fun getInspiringSmiteDetail(level: Int): DetailItem.FeatureInfo {
+        return DetailItem.FeatureInfo(
+            title = "Inspirierender Smite (Inspiring Smite)",
+            subtitle = "Eid des Ruhms (Oath of Glory) • Channel Divinity",
+            badge = "Bonus-Aktion • 30 ft",
+            icon = "✨",
+            keyProperties = listOf(
+                "Auslöser" to "Direkt nach einem Divine Smite",
+                "Reichweite" to "30 Fuß",
+                "Temporäre HP" to "2d8 + $level (Paladin-Stufe)"
+            ),
+            mechanicalBenefits = listOf(
+                "Nach einem Divine Smite verteilst du 2d8 + $level temporäre Trefferpunkte beliebig auf dich und Verbündete innerhalb von 30 Fuß."
+            ),
+            description = "Dein triumphaler Schlag erfüllt dich und deine Gefährten mit neuer Zuversicht und Durchhaltevermögen."
         )
     }
 }

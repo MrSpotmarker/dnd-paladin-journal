@@ -34,7 +34,6 @@ object CharacterBackupManager {
      * Returns the number of images bundled.
      */
     fun exportBackupArchive(
-        @Suppress("UNUSED_PARAMETER") context: Context,
         outputStream: OutputStream,
         character: CharacterSheet
     ): Result<Int> = runCatching {
@@ -154,7 +153,7 @@ object CharacterBackupManager {
         val targetFile = File(backupDir, fileName)
 
         FileOutputStream(targetFile).use { fos ->
-            val exportedCount = exportBackupArchive(context, fos, character).getOrThrow()
+            val exportedCount = exportBackupArchive(fos, character).getOrThrow()
             check(exportedCount >= 0)
         }
 

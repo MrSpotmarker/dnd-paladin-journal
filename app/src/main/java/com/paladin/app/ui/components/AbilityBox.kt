@@ -35,7 +35,6 @@ fun AbilityBox(
     mod: Int,
     save: Int,
     isProficientSave: Boolean,
-    @Suppress("UNUSED_PARAMETER") hasAura: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {}

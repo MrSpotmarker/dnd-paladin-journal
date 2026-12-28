@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -34,16 +34,16 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
 
     val character: StateFlow<CharacterSheet> = repository.character
 
-    val calculatedStats: StateFlow<CalculatedStats> = character.map { char ->
-        CharacterStatsEngine.calculate(char)
+    val srdSpells: StateFlow<List<Spell>> = repository.srdSpells
+    val srdItems: StateFlow<List<Item>> = repository.srdItems
+
+    val calculatedStats: StateFlow<CalculatedStats> = combine(character, srdSpells) { char, srd ->
+        CharacterStatsEngine.calculate(char, srd + char.customSpells)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = CharacterStatsEngine.calculate(character.value)
+        initialValue = CharacterStatsEngine.calculate(character.value, srdSpells.value + character.value.customSpells)
     )
-
-    val srdSpells: StateFlow<List<Spell>> = repository.srdSpells
-    val srdItems: StateFlow<List<Item>> = repository.srdItems
 
     private val _activeDetail = MutableStateFlow<DetailItem?>(null)
     val activeDetail: StateFlow<DetailItem?> = _activeDetail.asStateFlow()
@@ -74,7 +74,7 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
 
     fun heal(amount: Int) {
         val maxHp = calculatedStats.value.maxHp
-        val updated = RestService.applyHealing(character.value, amount, maxHp)
+        val updated = RestService.applyHealing(character.value, amount, maxHp, allowOverheal = true)
         repository.updateCharacter(updated)
     }
 
@@ -82,19 +82,17 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         repository.updateCharacter(character.value.copy(tempHp = amount.coerceAtLeast(0)))
     }
 
-    @Suppress("unused")
-    fun addTempHp(amount: Int) {
-        val currentTemp = character.value.tempHp
-        repository.updateCharacter(character.value.copy(tempHp = (currentTemp + amount).coerceAtLeast(0)))
-    }
-
-    fun useLayOnHands(amount: Int) {
+    fun useLayOnHands(amount: Int, healSelf: Boolean = true) {
         val currentUsed = character.value.layOnHandsUsed
         val maxPool = calculatedStats.value.maxLayOnHands
         val newUsed = (currentUsed + amount).coerceIn(0, maxPool)
-        val maxHp = calculatedStats.value.maxHp
-        val healed = RestService.applyHealing(character.value, amount, maxHp)
-        repository.updateCharacter(healed.copy(layOnHandsUsed = newUsed))
+        val updated = if (healSelf) {
+            val maxHp = calculatedStats.value.maxHp
+            RestService.applyHealing(character.value, amount, maxHp).copy(layOnHandsUsed = newUsed)
+        } else {
+            character.value.copy(layOnHandsUsed = newUsed)
+        }
+        repository.updateCharacter(updated)
     }
 
     fun cureConditionLayOnHands(condition: Condition = Condition.POISONED) {
@@ -180,22 +178,6 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         repository.updateCharacter(character.value.copy(heroicInspirations = updated))
     }
 
-    @Suppress("unused")
-    fun setHeroicInspiration(count: Int) {
-        repository.updateCharacter(character.value.copy(heroicInspirations = count.coerceAtLeast(0)))
-    }
-
-    @Suppress("unused")
-    fun updateGold(amount: Double) {
-        repository.updateCharacter(character.value.copy(goldPieces = maxOf(0.0, amount)))
-    }
-
-    @Suppress("unused")
-    fun addGold(delta: Double) {
-        val current = character.value.goldPieces
-        repository.updateCharacter(character.value.copy(goldPieces = maxOf(0.0, current + delta)))
-    }
-
     fun updateCurrency(gold: Double, silver: Int, copper: Int) {
         repository.updateCharacter(
             character.value.copy(
@@ -254,10 +236,6 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         repository.updateCharacter(character.value.copy(preparedSpellIds = currentPrepared))
     }
 
-    fun setPreparedSpells(spellIds: Set<String>) {
-        repository.updateCharacter(character.value.copy(preparedSpellIds = spellIds))
-    }
-
     fun toggleBuff(
         buffId: String,
         isConcentration: Boolean = false,
@@ -268,16 +246,21 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         val isActivating = buffId !in currentBuffs
 
         if (isActivating) {
-            // When concentrating on a new spell, end previous concentration spells
+            // When concentrating on a new spell, end previous concentration spells (including catalog & custom spells)
             if (isConcentration) {
-                val concentrationBuffs = setOf(
+                val baseConcentrationBuffs = setOf(
                     "srd_bless", "srd_shield_of_faith", "srd_divine_favor",
                     "srd_heroism", "srd_compelled_duel", "srd_searing_smite",
                     "srd_wrathful_smite", "srd_thunderous_smite",
                     "srd_shining_smite", "srd_blinding_smite", "srd_staggering_smite", "srd_banishing_smite",
                     "srd_detect_magic", "srd_protection_from_evil_and_good"
                 )
-                currentBuffs.removeAll { it in concentrationBuffs }
+                val dynamicConcentrationBuffs = (srdSpells.value + character.value.customSpells)
+                    .filter { it.isConcentration }
+                    .map { it.id }
+                    .toSet()
+                val allConcentrationBuffs = baseConcentrationBuffs + dynamicConcentrationBuffs
+                currentBuffs.removeAll { it in allConcentrationBuffs }
             }
 
             if (slotLevelToConsume != null) {
@@ -323,12 +306,14 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         return null
     }
 
-    fun harnessDivinePower(slotLevel: Int = 1) {
+    fun harnessDivinePower(slotLevel: Int? = null) {
         val remainingDivinity = calculatedStats.value.remainingChannelDivinity
-        if (remainingDivinity > 0) {
-            useChannelDivinity()
-            restoreSpellSlot(slotLevel)
-        }
+        if (remainingDivinity <= 0) return
+        val targetSlotLevel = slotLevel
+            ?: calculatedStats.value.spellSlots.firstOrNull { it.usedSlots > 0 }?.level
+            ?: return
+        useChannelDivinity()
+        restoreSpellSlot(targetSlotLevel)
     }
 
     fun updateLevel(
@@ -406,11 +391,12 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
 
     fun summonSteedFree() {
         if (!character.value.freeFindSteedUsed) {
-            val maxHp = character.value.steedMaxHpOverride ?: (5 + 10 * character.value.level)
+            val maxHp = character.value.steedMaxHpOverride ?: (5 + 10 * 2)
             repository.updateCharacter(
                 character.value.copy(
                     freeFindSteedUsed = true,
                     isSteedSummoned = true,
+                    steedCastSlotLevel = 2,
                     steedCurrentHp = maxHp,
                     steedSpecialUsed = false
                 )
@@ -424,15 +410,23 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         val maxSlots = calculatedStats.value.spellSlots.firstOrNull { it.level == slotLevel }?.maxSlots ?: 0
         if (current < maxSlots) {
             currentUsages[slotLevel] = current + 1
-            val maxHp = character.value.steedMaxHpOverride ?: (5 + 10 * character.value.level)
+            val effectiveSlot = slotLevel.coerceIn(2, 5)
+            val maxHp = character.value.steedMaxHpOverride ?: (5 + 10 * effectiveSlot)
             repository.updateCharacter(
                 character.value.copy(
                     spellSlotUsages = currentUsages,
                     isSteedSummoned = true,
+                    steedCastSlotLevel = effectiveSlot,
                     steedCurrentHp = maxHp,
                     steedSpecialUsed = false
                 )
             )
+        }
+    }
+
+    fun useFreeDivineSmite() {
+        if (!character.value.freeDivineSmiteUsed) {
+            repository.updateCharacter(character.value.copy(freeDivineSmiteUsed = true))
         }
     }
 
@@ -442,7 +436,8 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
 
     fun updateSteedHp(currentHp: Int, maxHpOverride: Int? = null) {
         val sheet = character.value
-        val effectiveMax = maxHpOverride ?: sheet.steedMaxHpOverride ?: (5 + 10 * sheet.level)
+        val steedSlotLevel = sheet.steedCastSlotLevel.coerceIn(2, 5)
+        val effectiveMax = maxHpOverride ?: sheet.steedMaxHpOverride ?: (5 + 10 * steedSlotLevel)
         repository.updateCharacter(
             sheet.copy(
                 steedCurrentHp = currentHp.coerceIn(0, effectiveMax),
@@ -518,6 +513,10 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
 
     fun updateFeats(feats: List<String>) {
         repository.updateCharacter(character.value.copy(feats = feats))
+    }
+
+    fun updateMasteredWeapons(weapons: List<String>) {
+        repository.updateCharacter(character.value.copy(masteredWeaponNames = weapons))
     }
 
     /**
@@ -623,11 +622,6 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
             list.add(toIndex, item)
             repository.updateCharacter(character.value.copy(journalEntries = list))
         }
-    }
-
-    @Suppress("unused")
-    fun reorderJournalEntries(newEntries: List<JournalEntry>) {
-        repository.updateCharacter(character.value.copy(journalEntries = newEntries))
     }
 
     fun completeCharacterCreation(
@@ -821,11 +815,6 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
     fun isSpellImported(id: String, name: String): Boolean {
         return character.value.customSpells.any { it.id == id || it.name.equals(name, ignoreCase = true) } ||
                srdSpells.value.any { it.id == id || it.name.equals(name, ignoreCase = true) }
-    }
-
-    @Suppress("unused")
-    fun isItemImported(id: String, name: String): Boolean {
-        return character.value.inventory.any { it.id == id || it.name.equals(name, ignoreCase = true) }
     }
 
     fun isFeatImported(name: String): Boolean {

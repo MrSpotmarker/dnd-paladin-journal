@@ -585,7 +585,7 @@ private fun FeatureBody(feature: DetailItem.FeatureInfo) {
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "⚔️ Mechanische Wirkungsweise (2024 Regeln):",
+                text = "⚔️ Mechanische Wirkungsweise:",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = PaladinGold
@@ -688,7 +688,7 @@ private fun AbilityBody(ability: DetailItem.AbilityInfo) {
 
     // Rules Text
     Text(
-        text = "Bedeutung im Regelwerk (D&D 2024):",
+        text = "Bedeutung im Spiel:",
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         color = PaladinGold

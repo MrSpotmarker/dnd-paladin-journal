@@ -70,10 +70,10 @@ import java.io.File
 fun ItemImagesEditor(
     imagePaths: List<String>,
     onImagePathsChange: (List<String>) -> Unit,
+    modifier: Modifier = Modifier,
     itemName: String = "",
     itemType: ItemType = ItemType.GEAR,
-    onImageAddedLocally: (String) -> Unit = {},
-    modifier: Modifier = Modifier
+    onImageAddedLocally: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var fullscreenImagePath by remember { mutableStateOf<String?>(null) }

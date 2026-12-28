@@ -67,5 +67,6 @@ data class CalculatedStats(
     val hasRadiantStrikes: Boolean = false,
     val steedHp: Int = 0,
     val steedCurrentHp: Int = 0,
-    val steedMaxHp: Int = 0
+    val steedMaxHp: Int = 0,
+    val steedAc: Int = 12
 )

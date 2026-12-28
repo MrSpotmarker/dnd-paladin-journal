@@ -74,8 +74,10 @@ fun EquippedWeaponsCard(
     spellSlots: List<SpellSlotState> = emptyList(),
     preparedSpells: List<Spell> = emptyList(),
     attacksPerAction: Int = 1,
+    canUseFreeSmite: Boolean = false,
     onUseSlot: (Int) -> Unit = {},
     onTriggerSmite: (SmiteConfig, Int) -> Unit = { _, slot -> onUseSlot(slot) },
+    onUseFreeSmite: () -> Unit = {},
     onShowDetail: (DetailItem) -> Unit = {}
 ) {
     Card(
@@ -147,8 +149,10 @@ fun EquippedWeaponsCard(
                             attack = attack,
                             spellSlots = spellSlots,
                             preparedSpells = preparedSpells,
+                            canUseFreeSmite = canUseFreeSmite,
                             onUseSlot = onUseSlot,
                             onTriggerSmite = onTriggerSmite,
+                            onUseFreeSmite = onUseFreeSmite,
                             onShowDetail = { onShowDetail(DetailItem.ItemInfo(attack.item)) }
                         )
                     }
@@ -164,8 +168,10 @@ fun EquippedWeaponRow(
     attack: AttackInfo,
     spellSlots: List<com.paladin.app.model.SpellSlotState> = emptyList(),
     preparedSpells: List<Spell> = emptyList(),
+    canUseFreeSmite: Boolean = false,
     onUseSlot: (Int) -> Unit = {},
     onTriggerSmite: (SmiteConfig, Int) -> Unit = { _, slot -> onUseSlot(slot) },
+    onUseFreeSmite: () -> Unit = {},
     onShowDetail: () -> Unit = {}
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -180,6 +186,22 @@ fun EquippedWeaponRow(
         mutableStateOf(availableSmites.firstOrNull()?.id ?: SmiteRegistry.PALADINS_SMITE.id)
     }
     val selectedSmite = availableSmites.find { it.id == selectedSmiteId } ?: availableSmites.firstOrNull() ?: SmiteRegistry.PALADINS_SMITE
+
+    val isVersatileWeapon = attack.item.isVersatile && !attack.item.versatileDamageDice.isNullOrBlank()
+    var useTwoHanded by remember(attack.item.id) { mutableStateOf(false) }
+    val hasDuelingBonus = remember(attack.damageBreakdown) {
+        attack.damageBreakdown.any { it.contains("Duellieren", ignoreCase = true) }
+    }
+    val effectiveDamageString = if (isVersatileWeapon && useTwoHanded) {
+        adjustDamageStringForTwoHanded(
+            baseDamageString = attack.damageString,
+            oneHandDice = attack.item.damageDice,
+            twoHandDice = attack.item.versatileDamageDice.orEmpty(),
+            removeDuelingBonus = hasDuelingBonus
+        )
+    } else {
+        attack.damageString
+    }
 
     Card(
         modifier = Modifier
@@ -230,7 +252,7 @@ fun EquippedWeaponRow(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = "${attack.damageString} (${attack.damageType})",
+                        text = "$effectiveDamageString (${attack.damageType})",
                         fontSize = 12.sp,
                         color = TextSecondary,
                         fontWeight = FontWeight.Medium
@@ -291,6 +313,40 @@ fun EquippedWeaponRow(
                         }
                     }
 
+                    if (isVersatileWeapon) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = !useTwoHanded,
+                                onClick = { useTwoHanded = false },
+                                label = { Text("1H (${attack.item.damageDice})", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PaladinGold,
+                                    selectedLabelColor = DarkNavyBackground
+                                )
+                            )
+                            FilterChip(
+                                selected = useTwoHanded,
+                                onClick = { useTwoHanded = true },
+                                label = { Text("2H (${attack.item.versatileDamageDice})", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PaladinGold,
+                                    selectedLabelColor = DarkNavyBackground
+                                )
+                            )
+                        }
+                        if (useTwoHanded && hasDuelingBonus) {
+                            Text(
+                                text = "Hinweis: Duellieren (+2) gilt nur einhändig und wurde abgezogen.",
+                                fontSize = 10.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+
                     // Damage breakdown (e.g. +3 Stärke, +2 Duellieren)
                     if (attack.damageBreakdown.isNotEmpty()) {
                         Surface(
@@ -300,7 +356,7 @@ fun EquippedWeaponRow(
                         ) {
                             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = "📊 Schadens-Zusammensetzung (${attack.damageString}):",
+                                    text = "📊 Schadens-Zusammensetzung ($effectiveDamageString):",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = PaladinGoldBright
@@ -385,13 +441,19 @@ fun EquippedWeaponRow(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Text(selectedSmite.icon, fontSize = 13.sp)
                                     Text(
                                         if (availableSmites.size > 1) "Schnell-Smite (${selectedSmite.name})" else selectedSmite.name,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = PaladinGoldBright
+                                        color = PaladinGoldBright,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
                                 TextButton(
@@ -432,6 +494,22 @@ fun EquippedWeaponRow(
                                     }
                                 }
 
+                                if (selectedSmite.id == SmiteRegistry.PALADINS_SMITE.id && canUseFreeSmite) {
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = {
+                                            onUseFreeSmite()
+                                            smiteExecutedMessage = "Gratis Paladin's Smite gezündet (+2d8 Radiant)!"
+                                        },
+                                        border = BorderStroke(1.dp, PaladinGold),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PaladinGoldBright),
+                                        modifier = Modifier.fillMaxWidth().height(32.dp),
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("✨ Gratis wirken (1/Lange Rast • Grad 1)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
                                 val eligibleSlots = spellSlots.filter { it.remainingSlots > 0 && it.level >= selectedSmite.baseLevel }
                                 if (eligibleSlots.isEmpty()) {
                                     val anySlots = spellSlots.any { it.remainingSlots > 0 }
@@ -447,7 +525,7 @@ fun EquippedWeaponRow(
                                 } else {
                                     val currentSlot = eligibleSlots.find { it.level == selectedSmiteSlotLevel } ?: eligibleSlots.first()
                                     val smiteBonus = selectedSmite.damageBonusString(currentSlot.level)
-                                    val totalDamageFormula = "${attack.damageString} + $smiteBonus"
+                                    val totalDamageFormula = "$effectiveDamageString + $smiteBonus"
 
                                     Text(
                                         text = "Wähle Zauberplatz-Grad:",
@@ -544,4 +622,20 @@ fun EquippedWeaponRow(
             }
         }
     }
+}
+
+private fun adjustDamageStringForTwoHanded(
+    baseDamageString: String,
+    oneHandDice: String,
+    twoHandDice: String,
+    removeDuelingBonus: Boolean
+): String {
+    val withTwoHandDice = baseDamageString.replaceFirst(oneHandDice, twoHandDice)
+    if (!removeDuelingBonus) return withTwoHandDice
+    val modRegex = Regex("""([+-])\s*(\d+)""")
+    val match = modRegex.find(withTwoHandDice) ?: return withTwoHandDice
+    val sign = if (match.groupValues[1] == "-") -1 else 1
+    val adjusted = sign * match.groupValues[2].toInt() - 2
+    val replacement = if (adjusted >= 0) "+ $adjusted" else "- ${-adjusted}"
+    return withTwoHandDice.replaceRange(match.range, replacement)
 }

@@ -37,12 +37,6 @@ enum class Skill(val displayName: String, val ability: Ability) {
 }
 
 @Serializable
-data class DeathSavesState(
-    val successes: Int = 0,
-    val failures: Int = 0
-)
-
-@Serializable
 data class JournalEntry(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
@@ -86,16 +80,17 @@ data class CharacterSheet(
     val goldPieces: Double = 15.0,
     val silverPieces: Int = 0,
     val copperPieces: Int = 0,
-    val deathSaves: DeathSavesState = DeathSavesState(),
     val notes: String = "",
     val journalEntries: List<JournalEntry> = emptyList(),
     val customProfileImagePath: String? = null,
     val customFullImagePath: String? = null,
     val activeConditions: Set<Condition> = emptySet(),
+    val freeDivineSmiteUsed: Boolean = false,
     val freeFindSteedUsed: Boolean = false,
     val isSteedSummoned: Boolean = false,
     val steedCurrentHp: Int? = null,
     val steedMaxHpOverride: Int? = null,
+    val steedCastSlotLevel: Int = 2,
     val steedCreatureType: String = "Celestial",
     val steedSpecialUsed: Boolean = false
 ) {

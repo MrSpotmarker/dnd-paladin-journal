@@ -12,6 +12,8 @@ import com.paladin.app.model.ItemType
 import com.paladin.app.model.JournalEntry
 import com.paladin.app.model.Skill
 import com.paladin.app.model.Species
+import com.paladin.app.model.Spell
+import com.paladin.app.model.SpellSchool
 import com.paladin.app.model.WeaponMastery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -741,6 +743,114 @@ class CharacterStatsEngineTest {
         assertEquals(9, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(3))
         assertEquals(13, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(4))
         assertEquals(17, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(5))
+    }
+
+    @Test
+    fun testDynamicActiveBuffResolutionFromCatalog() {
+        val hasteSpell = Spell(
+            id = "srd_haste",
+            name = "Haste",
+            level = 3,
+            school = SpellSchool.TRANSMUTATION,
+            isConcentration = true,
+            description = "Verdoppeltes Tempo, +2 AC und eine zusätzliche Aktion pro Zug."
+        )
+        val character = CharacterSheet(
+            level = 9,
+            activeBuffIds = setOf("srd_haste")
+        )
+        val stats = CharacterStatsEngine.calculate(character, allSpells = listOf(hasteSpell))
+        assertEquals(1, stats.activeBuffs.size)
+        assertEquals("Haste", stats.activeBuffs[0].name)
+        assertTrue(stats.activeBuffs[0].isConcentration)
+    }
+
+    @Test
+    fun testItemEffectsRequireAttunementWhenFlagged() {
+        val cloak = Item(
+            id = "cloak_prot",
+            name = "Cloak of Protection",
+            type = ItemType.MAGIC_ITEM,
+            isEquipped = true,
+            requiresAttunement = true,
+            isAttuned = false,
+            effects = listOf(ItemEffect.AcBonus(1), ItemEffect.SavingThrowBonus(1))
+        )
+        val notAttunedStats = CharacterStatsEngine.calculate(
+            CharacterSheet(
+                level = 1,
+                baseAbilityScores = AbilityScores(strength = 10, dexterity = 10),
+                inventory = listOf(cloak)
+            )
+        )
+        assertEquals(10, notAttunedStats.armorClass)
+        assertEquals(0, notAttunedStats.savingThrows[Ability.STRENGTH])
+
+        val attunedStats = CharacterStatsEngine.calculate(
+            CharacterSheet(
+                level = 1,
+                baseAbilityScores = AbilityScores(strength = 10, dexterity = 10),
+                inventory = listOf(cloak.copy(isAttuned = true))
+            )
+        )
+        assertEquals(11, attunedStats.armorClass)
+        assertEquals(1, attunedStats.savingThrows[Ability.STRENGTH])
+    }
+
+    @Test
+    fun testFindSteedHpAndAcScaleWithSpellSlotLevel() {
+        val lvl2Steed = CharacterStatsEngine.calculate(
+            CharacterSheet(level = 5, steedCastSlotLevel = 2)
+        )
+        assertEquals(25, lvl2Steed.steedMaxHp)
+        assertEquals(12, lvl2Steed.steedAc)
+
+        val lvl3Steed = CharacterStatsEngine.calculate(
+            CharacterSheet(level = 9, steedCastSlotLevel = 3)
+        )
+        assertEquals(35, lvl3Steed.steedMaxHp)
+        assertEquals(13, lvl3Steed.steedAc)
+    }
+
+    @Test
+    fun testRangedWeaponUsesDexAndGwmAppliesToHeavyMelee() {
+        val longbow = Item(
+            id = "bow_1",
+            name = "Longbow",
+            type = ItemType.WEAPON,
+            damageDice = "1d8",
+            damageType = "Piercing",
+            isHeavy = true,
+            isEquipped = true
+        )
+        val greatsword = Item(
+            id = "gs_1",
+            name = "Greatsword",
+            type = ItemType.WEAPON,
+            damageDice = "2d6",
+            damageType = "Slashing",
+            isHeavy = true,
+            isTwoHanded = true,
+            isEquipped = true
+        )
+        val character = CharacterSheet(
+            level = 5, // PB = +3
+            baseAbilityScores = AbilityScores(strength = 18, dexterity = 14), // STR +4, DEX +2
+            feats = listOf("Great Weapon Master"),
+            inventory = listOf(longbow, greatsword)
+        )
+        val stats = CharacterStatsEngine.calculate(character)
+
+        val bowAttack = stats.attacks.first { it.item.id == "bow_1" }
+        // Longbow: PB +3 + DEX +2 = +5 ATK, 1d8 + 2 (no GWM on ranged)
+        assertEquals(5, bowAttack.attackBonus)
+        assertEquals("1d8 + 2", bowAttack.damageString)
+
+        val gsAttack = stats.attacks.first { it.item.id == "gs_1" }
+        // Greatsword: PB +3 + STR +4 = +7 ATK, 2d6 + 7 (STR +4 + GWM +3)
+        assertEquals(7, gsAttack.attackBonus)
+        assertEquals("2d6 + 7", gsAttack.damageString)
+        assertTrue(gsAttack.damageBreakdown.any { it.contains("Great Weapon Master") })
     }
 }
 

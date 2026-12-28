@@ -1,7 +1,9 @@
 package com.paladin.app.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +48,7 @@ import com.paladin.app.ui.theme.TempHpCyan
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HealthCard(
     currentHp: Int,
@@ -54,7 +57,8 @@ fun HealthCard(
     onTakeDamage: (Int) -> Unit,
     onHeal: (Int) -> Unit,
     onSetTempHp: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onShowDetail: () -> Unit = {}
 ) {
     var showTempHpDialog by remember { mutableStateOf(false) }
 
@@ -66,7 +70,12 @@ fun HealthCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = onShowDetail
+                    ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -102,48 +111,51 @@ fun HealthCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // HP Display in Schema "BasisHP + tempHP" (z.B. 27+3)
+            val baseDisplayHp = minOf(currentHp, maxHp)
+            val overhealHp = (currentHp - maxHp).coerceAtLeast(0)
+            val hasBonusHp = overhealHp > 0 || tempHp > 0
+            val hpNumberColor = if (baseDisplayHp <= maxHp / 3) HealthRed else TextPrimary
+
+            // HP Display: "BasisHP / MaxHP + Bonus" (z.B. 25 / 25 +8)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showTempHpDialog = true },
+                    .combinedClickable(
+                        onClick = { showTempHpDialog = true },
+                        onLongClick = onShowDetail
+                    ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.Bottom
             ) {
+                Text(
+                    text = "$baseDisplayHp",
+                    fontSize = if (hasBonusHp) 42.sp else 44.sp,
+                    fontWeight = FontWeight.Black,
+                    color = hpNumberColor
+                )
+                Text(
+                    text = " / $maxHp",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 5.dp, start = 2.dp)
+                )
+                if (overhealHp > 0) {
+                    Text(
+                        text = " +$overhealHp",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Black,
+                        color = LayOnHandsGreen,
+                        modifier = Modifier.padding(bottom = 3.dp, start = 2.dp)
+                    )
+                }
                 if (tempHp > 0) {
                     Text(
-                        text = "$currentHp",
-                        fontSize = 42.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (currentHp <= maxHp / 3) HealthRed else TextPrimary
-                    )
-                    Text(
-                        text = "+$tempHp",
-                        fontSize = 32.sp,
+                        text = " +$tempHp",
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
                         color = TempHpCyan,
                         modifier = Modifier.padding(bottom = 3.dp, start = 2.dp)
-                    )
-                    Text(
-                        text = " / $maxHp",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(bottom = 5.dp, start = 4.dp)
-                    )
-                } else {
-                    Text(
-                        text = "$currentHp",
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (currentHp <= maxHp / 3) HealthRed else TextPrimary
-                    )
-                    Text(
-                        text = " / $maxHp",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(bottom = 6.dp)
                     )
                 }
             }
@@ -248,7 +260,7 @@ fun TempHpDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Temporäre HP verfallen gemäß 5e-Regeln bei einer Langen Rast. Bei einer Kurzen Rast bleiben sie erhalten. Schaden zieht zuerst Temp HP ab.",
+                    text = "Temporäre HP verfallen bei einer Langen Rast. Bei einer Kurzen Rast bleiben sie erhalten. Schaden zieht zuerst Temp HP ab.",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )

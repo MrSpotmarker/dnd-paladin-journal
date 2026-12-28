@@ -11,6 +11,7 @@ import com.paladin.app.model.CharacterSheet
 import com.paladin.app.model.Item
 import com.paladin.app.model.ItemEffect
 import com.paladin.app.model.ItemType
+import com.paladin.app.model.PaladinProgression
 import com.paladin.app.model.PaladinSubclass
 import com.paladin.app.model.Skill
 import com.paladin.app.model.Spell
@@ -20,7 +21,7 @@ import kotlin.math.min
 
 object CharacterStatsEngine {
 
-    fun calculate(character: CharacterSheet): CalculatedStats {
+    fun calculate(character: CharacterSheet, allSpells: List<Spell> = emptyList()): CalculatedStats {
         val level = character.level.coerceIn(1, 20)
         val pb = calculateProficiencyBonus(level)
 
@@ -46,7 +47,7 @@ object CharacterStatsEngine {
 
         // 4. Rettungswürfe & Aura of Protection (Level 6+) & Item-Boni
         val savingThrowProficiencies = setOf(Ability.WISDOM, Ability.CHARISMA)
-        val hasAura = level >= 6
+        val hasAura = PaladinProgression.hasAuraOfProtection(level)
         val auraBonus = if (hasAura) max(1, chaMod) else 0
         val itemSavingThrowBonus = character.inventory
             .filter { it.isEquipped && (!it.requiresAttunement || it.isAttuned) }
@@ -96,9 +97,11 @@ object CharacterStatsEngine {
         val totalWeight = character.inventory.sumOf { it.weightLbs * it.quantity }
         val carryCapacity = (effectiveAbilities.strength * 15).toDouble()
 
-        val attacksPerAction = if (level >= 5) 2 else 1
-        val hasRadiantStrikes = level >= 11
-        val steedMaxHp = character.steedMaxHpOverride ?: (5 + 10 * level)
+        val attacksPerAction = if (PaladinProgression.hasExtraAttack(level)) 2 else 1
+        val hasRadiantStrikes = PaladinProgression.hasRadiantStrikes(level)
+        val steedSpellLevel = character.steedCastSlotLevel.coerceIn(2, 5)
+        val steedMaxHp = character.steedMaxHpOverride ?: (5 + 10 * steedSpellLevel)
+        val steedAc = 10 + steedSpellLevel
         val steedCurrentHp = character.steedCurrentHp ?: steedMaxHp
 
         val attacks = character.inventory
@@ -169,8 +172,33 @@ object CharacterStatsEngine {
             activeBuffList.add(ActiveBuffInfo("divine_sense", "Göttliches Gespür (Divine Sense)", "👁️", "Spürt Himmlische, Unholde & Untote (60ft)", isConcentration = false))
         }
 
-        val auraRangeFt = if (level >= 18) 30 else 10
-        val hasAuraOfCourage = level >= 10
+        // Dynamische Auflösung aller übrigen aktiven Zauber aus dem Katalog (z. B. Haste, Aura of Vitality, Hunter's Mark)
+        if (allSpells.isNotEmpty()) {
+            character.activeBuffIds.forEach { buffId ->
+                if (activeBuffList.none { it.id.equals(buffId, ignoreCase = true) }) {
+                    val spell = allSpells.firstOrNull { it.id.equals(buffId, ignoreCase = true) }
+                    if (spell != null) {
+                        val summary = if (spell.description.length > 85) {
+                            spell.description.take(85) + "…"
+                        } else {
+                            spell.description
+                        }
+                        activeBuffList.add(
+                            ActiveBuffInfo(
+                                id = spell.id,
+                                name = spell.name,
+                                icon = if (spell.isConcentration) "🔮" else "✨",
+                                effectSummary = summary,
+                                isConcentration = spell.isConcentration
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val auraRangeFt = PaladinProgression.getAuraRadiusFt(level)
+        val hasAuraOfCourage = PaladinProgression.hasAuraOfCourage(level)
 
         return CalculatedStats(
             proficiencyBonus = pb,
@@ -212,7 +240,8 @@ object CharacterStatsEngine {
             hasRadiantStrikes = hasRadiantStrikes,
             steedHp = steedMaxHp,
             steedCurrentHp = steedCurrentHp,
-            steedMaxHp = steedMaxHp
+            steedMaxHp = steedMaxHp,
+            steedAc = steedAc
         )
     }
 
@@ -468,21 +497,27 @@ object CharacterStatsEngine {
         activeBuffIds: Set<String> = emptySet(),
         hasRadiantStrikes: Boolean = false
     ): AttackInfo {
-        val useDex = weapon.isFinesse && dexMod > strMod
+        val isRanged = weapon.name.contains("Bow", ignoreCase = true) ||
+                weapon.name.contains("Crossbow", ignoreCase = true) ||
+                weapon.name.contains("Sling", ignoreCase = true)
+        val useDex = isRanged || (weapon.isFinesse && dexMod > strMod)
         val abilityMod = if (useDex) dexMod else strMod
         val itemAttackBonus = weapon.effects.filterIsInstance<ItemEffect.AttackBonus>().sumOf { it.bonus }
         val itemDamageBonus = weapon.effects.filterIsInstance<ItemEffect.DamageBonus>().sumOf { it.bonus }
 
         val hasDueling = (fightingStyle?.equals("Dueling", ignoreCase = true) == true ||
-                feats.any { it.contains("Dueling", ignoreCase = true) }) && !weapon.isTwoHanded
+                feats.any { it.contains("Dueling", ignoreCase = true) }) && !weapon.isTwoHanded && !isRanged
         val duelingBonus = if (hasDueling) 2 else 0
+
+        val hasGwm = feats.any { it.contains("Great Weapon Master", ignoreCase = true) }
+        val gwmBonus = if (hasGwm && weapon.isHeavy && !isRanged) pb else 0
 
         // Channel Divinity: Sacred Weapon (+CHA to attack rolls)
         val isSacredWeapon = activeBuffIds.any { it.equals("sacred_weapon", ignoreCase = true) }
         val sacredWeaponBonus = if (isSacredWeapon) max(1, chaMod) else 0
 
         val totalAttackBonus = pb + abilityMod + itemAttackBonus + sacredWeaponBonus
-        val totalDamageMod = abilityMod + itemDamageBonus + duelingBonus
+        val totalDamageMod = abilityMod + itemDamageBonus + duelingBonus + gwmBonus
         val damageSign = if (totalDamageMod >= 0) "+ $totalDamageMod" else "- ${-totalDamageMod}"
         
         var damageStr = "${weapon.damageDice} $damageSign"
@@ -494,6 +529,9 @@ object CharacterStatsEngine {
         damageBreakdown.add("$statModStr aus $statName")
         if (hasDueling) {
             damageBreakdown.add("+2 aus Duellieren (Kampfstil)")
+        }
+        if (gwmBonus > 0) {
+            damageBreakdown.add("+$gwmBonus aus Great Weapon Master")
         }
         if (itemDamageBonus != 0) {
             val itemSign = if (itemDamageBonus > 0) "+$itemDamageBonus" else "$itemDamageBonus"

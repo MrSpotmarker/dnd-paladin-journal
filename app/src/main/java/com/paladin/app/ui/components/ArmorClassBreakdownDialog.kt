@@ -215,7 +215,7 @@ fun ArmorClassBreakdownDialog(
 
                     // 4. Rule explanation
                     Text(
-                        text = "D&D 2024 Regelhinweis:",
+                        text = "Regelhinweis:",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = PaladinGold

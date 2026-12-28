@@ -27,21 +27,26 @@ class RestServiceTest {
     }
 
     @Test
-    fun testHealingOverflowsIntoTempHp() {
+    fun testHealingCapsAtMaxHpWithoutTempHpOverflow() {
         val character = CharacterSheet(currentHp = 25, tempHp = 0)
-        // 25 HP + 5 healing with max HP 27 -> currentHp 27, tempHp 3 (27+3)
+        // 25 HP + 5 healing with max HP 27 -> currentHp 27, tempHp stays 0 (D&D 5e/2024)
         val healed = RestService.applyHealing(character, 5, maxHp = 27)
         assertEquals(27, healed.currentHp)
-        assertEquals(3, healed.tempHp)
+        assertEquals(0, healed.tempHp)
 
-        // Additional 5 healing while already at max HP -> tempHp increases to 8 (27+8)
+        // Additional 5 healing while already at max HP -> stays at 27, tempHp stays 0
         val healedMore = RestService.applyHealing(healed, 5, maxHp = 27)
         assertEquals(27, healedMore.currentHp)
-        assertEquals(8, healedMore.tempHp)
+        assertEquals(0, healedMore.tempHp)
+
+        // Manual heal button with allowOverheal = true can exceed maxHp
+        val overhealed = RestService.applyHealing(healed, 5, maxHp = 27, allowOverheal = true)
+        assertEquals(32, overhealed.currentHp)
+        assertEquals(0, overhealed.tempHp)
     }
 
     @Test
-    fun testShortRestPreservesTempHpAndHandlesOverflow() {
+    fun testShortRestPreservesTempHpAndCapsHealingAtMaxHp() {
         val character = CharacterSheet(
             level = 3,
             currentHp = 24,
@@ -50,7 +55,7 @@ class RestServiceTest {
             channelDivinityUsed = 1
         )
 
-        // Short rest rolls 6 HP healing, with max HP 27 -> 24 + 6 = 30 -> 27 HP + (3 + 3) = 6 temp HP
+        // Short rest rolls 6 HP healing, with max HP 27 -> 27 HP, existing 3 temp HP preserved
         val rested = RestService.performShortRest(
             character = character,
             hitDiceToSpend = 1,
@@ -59,7 +64,7 @@ class RestServiceTest {
         )
 
         assertEquals(27, rested.currentHp)
-        assertEquals(6, rested.tempHp)
+        assertEquals(3, rested.tempHp)
         assertEquals(1, rested.hitDiceUsed)
         assertEquals(0, rested.channelDivinityUsed)
     }
@@ -99,7 +104,9 @@ class RestServiceTest {
             layOnHandsUsed = 15,
             channelDivinityUsed = 2,
             spellSlotUsages = mapOf(1 to 3),
-            activeBuffIds = setOf("srd_bless")
+            activeBuffIds = setOf("srd_bless"),
+            freeDivineSmiteUsed = true,
+            freeFindSteedUsed = true
         )
 
         val rested = RestService.performLongRest(character, maxHp = 32)
@@ -110,6 +117,8 @@ class RestServiceTest {
         assertEquals(0, rested.channelDivinityUsed)
         assertTrue(rested.spellSlotUsages.isEmpty())
         assertTrue("Active buffs should expire after long rest", rested.activeBuffIds.isEmpty())
+        assertEquals(false, rested.freeDivineSmiteUsed)
+        assertEquals(false, rested.freeFindSteedUsed)
         // Hit dice recovery: half of level (4 / 2 = 2 recovered). hitDiceUsed was 3 -> now 1
         assertEquals(1, rested.hitDiceUsed)
         // Heroic Inspiration resets to 1 for Human (Resourceful trait)

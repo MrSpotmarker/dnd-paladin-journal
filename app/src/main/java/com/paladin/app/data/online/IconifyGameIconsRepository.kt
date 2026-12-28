@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import com.caverock.androidsvg.SVG
 import com.paladin.app.model.ItemType
 import kotlinx.coroutines.Dispatchers
@@ -187,7 +189,7 @@ object IconifyGameIconsRepository {
             val svgXml = executeGet(svgUrl)
             val svg = SVG.getFromString(svgXml)
 
-            val bitmap = Bitmap.createBitmap(RENDER_SIZE_PX, RENDER_SIZE_PX, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(RENDER_SIZE_PX, RENDER_SIZE_PX)
             val canvas = Canvas(bitmap)
             canvas.drawColor(BACKGROUND_COLOR_INT)
 
@@ -195,10 +197,9 @@ object IconifyGameIconsRepository {
             svg.setDocumentWidth(innerSize)
             svg.setDocumentHeight(innerSize)
 
-            canvas.save()
-            canvas.translate(RENDER_PADDING_PX, RENDER_PADDING_PX)
-            svg.renderToCanvas(canvas, RectF(0f, 0f, innerSize, innerSize))
-            canvas.restore()
+            canvas.withTranslation(RENDER_PADDING_PX, RENDER_PADDING_PX) {
+                svg.renderToCanvas(this, RectF(0f, 0f, innerSize, innerSize))
+            }
 
             val dir = File(context.filesDir, ITEM_IMAGES_DIR).apply { if (!exists()) mkdirs() }
             val safeName = iconName.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24)

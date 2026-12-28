@@ -1,5 +1,8 @@
 package com.paladin.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,9 +19,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.paladin.app.model.Ability
 import com.paladin.app.model.ChannelDivinityDetails
 import com.paladin.app.model.DetailItem
+import com.paladin.app.model.Skill
 import com.paladin.app.ui.CharacterViewModel
 import com.paladin.app.ui.components.AbilityBox
 import com.paladin.app.ui.components.ActiveBuffsBanner
@@ -43,7 +49,6 @@ import com.paladin.app.ui.components.EquippedWeaponsCard
 import com.paladin.app.ui.components.HealthCard
 import com.paladin.app.ui.components.LayOnHandsCard
 import com.paladin.app.ui.components.LongRestDialog
-import com.paladin.app.ui.components.PreparedSpellsDialog
 import com.paladin.app.ui.components.ShortRestDialog
 import com.paladin.app.ui.components.SkillsSection
 import com.paladin.app.ui.components.SpellsAndSlotsSection
@@ -51,11 +56,15 @@ import com.paladin.app.ui.components.steed.FaithfulSteedCard
 import com.paladin.app.ui.theme.ChaunteaGreen
 import com.paladin.app.ui.theme.ChaunteaGreenBright
 import com.paladin.app.ui.theme.DarkNavyBackground
+import com.paladin.app.ui.theme.HealthRed
 import com.paladin.app.ui.theme.PaladinGold
 import com.paladin.app.ui.theme.PaladinGoldBright
+import com.paladin.app.ui.theme.SmiteBlue
 import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
+import com.paladin.app.ui.theme.TextSecondary
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CombatDashboardScreen(
     viewModel: CharacterViewModel,
@@ -69,7 +78,14 @@ fun CombatDashboardScreen(
     var showLongRestDialog by remember { mutableStateOf(false) }
     var showDmOverrideDialog by remember { mutableStateOf(false) }
     var isSkillsExpanded by remember { mutableStateOf(false) }
-    var showPreparedSpellsDialog by remember { mutableStateOf(false) }
+    var concentrationCheck by remember { mutableStateOf<Triple<String, String, Int>?>(null) }
+
+    LaunchedEffect(stats.activeBuffs) {
+        val current = concentrationCheck
+        if (current != null && stats.activeBuffs.none { it.id == current.first }) {
+            concentrationCheck = null
+        }
+    }
 
     val allSpells = remember(srdSpells, character.customSpells) {
         srdSpells + character.customSpells
@@ -109,10 +125,10 @@ fun CombatDashboardScreen(
                 viewModel.showDetail(
                     DetailItem.FeatureInfo(
                         title = "Talente, Kampfstil & Fähigkeiten",
-                        subtitle = "Übersicht (Bearbeiten im Settings-Tab)",
+                        subtitle = "Übersicht (Bearbeiten im Einstellungen-Tab)",
                         badge = "${character.feats.size}/$featLimit Feats",
                         icon = "✨",
-                        description = "Dies ist eine schreibgeschützte Übersicht für den Spielbetrieb. Basisattribute, Fertigkeiten, Talente, Kampfstil und eigene Fähigkeiten kannst du im Tab 'Stufe & DM' anpassen.",
+                        description = "Dies ist eine schreibgeschützte Übersicht für den Spielbetrieb. Basisattribute, Fertigkeiten, Talente, Kampfstil, Waffenmeisterschaften und eigene Fähigkeiten kannst du im Tab 'Einstellungen' anpassen.",
                         keyProperties = props,
                         mechanicalBenefits = benefits
                     )
@@ -123,7 +139,7 @@ fun CombatDashboardScreen(
                 viewModel.showDetail(
                     DetailItem.FeatureInfo(
                         title = "Heroische Inspiration",
-                        subtitle = "D&D 2024 Regeln (PHB)",
+                        subtitle = "Klassen- & Spezies-Regel",
                         badge = "Kernmechanik",
                         icon = "🎲",
                         description = "Wenn du Heroische Inspiration besitzt, kannst du sie ausgeben, um einen beliebigen W20-Wurf (Angriffswurf, Rettungswurf oder Attributswurf) zu wiederholen. Du musst das neue Würfelergebnis verwenden.\n\nDu kannst eine heroische Inspiration auch an einen verbündeten Charakter weitergeben.",
@@ -143,7 +159,7 @@ fun CombatDashboardScreen(
                 viewModel.showDetail(
                     DetailItem.FeatureInfo(
                         title = "Spezies: ${character.species.displayName}",
-                        subtitle = "D&D 2024 Spezies",
+                        subtitle = "Spezies",
                         badge = "${character.species.baseSpeedFt} ft Bewegung",
                         icon = "👤",
                         description = character.species.traitsDescription,
@@ -169,7 +185,7 @@ fun CombatDashboardScreen(
                 viewModel.showDetail(
                     DetailItem.FeatureInfo(
                         title = "Passive Wahrnehmung",
-                        subtitle = "Passive Perception (D&D 2024)",
+                        subtitle = "Passive Perception",
                         badge = "Wert: ${stats.passivePerception}",
                         icon = "👁️",
                         description = "Deine Passive Wahrnehmung entspricht einem durchschnittlichen Wahrnehmungswurf (10 + Wahrnehmungs-Modifikator ${Ability.formatModifier(percMod)}). Der Spielleiter nutzt diesen Wert, um geheim zu prüfen, ob du versteckte Gefahren, Fallen oder schleichende Gegner bemerkst.",
@@ -197,6 +213,82 @@ fun CombatDashboardScreen(
                         icon = "✨",
                         description = "Wenn einer deiner Zauber oder Klassenmerkmale ein Ziel zu einem Rettungswurf zwingt, muss der Gegner mindestens deinen Zauber-DC (${stats.spellSaveDc}) würfeln, um dem Effekt zu widerstehen oder ihn abzuschwächen.",
                         keyProperties = props
+                    )
+                )
+            },
+            onShowInitiativeDetail = {
+                val dexMod = stats.modifiers[Ability.DEXTERITY] ?: 0
+                val hasAlert = character.feats.any { it.contains("Alert", ignoreCase = true) }
+                val props = buildList {
+                    add("Geschicklichkeit (DEX)" to Ability.formatModifier(dexMod))
+                    if (hasAlert) {
+                        add("Talent: Alert (Wachsam)" to "+${stats.proficiencyBonus} (Übungsbonus)")
+                    }
+                    if (character.dmOverrides.initiativeBonus != 0) {
+                        val sign = if (character.dmOverrides.initiativeBonus > 0) "+" else ""
+                        add("DM-Override Bonus" to "$sign${character.dmOverrides.initiativeBonus}")
+                    }
+                    add("Gesamt-Initiative" to Ability.formatModifier(stats.initiative))
+                }
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Initiative-Bonus",
+                        subtitle = "Zugreihenfolge im Kampf",
+                        badge = Ability.formatModifier(stats.initiative),
+                        icon = "⚡",
+                        description = "Zu Beginn eines Kampfes würfelst du einen W20 und addierst deinen Initiative-Bonus (${Ability.formatModifier(stats.initiative)}), um die Zugreihenfolge festzulegen.",
+                        keyProperties = props
+                    )
+                )
+            },
+            onShowPbDetail = {
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Übungsbonus (PB)",
+                        subtitle = "Proficiency Bonus • Stufe ${character.level}",
+                        badge = "+${stats.proficiencyBonus}",
+                        icon = "🎯",
+                        description = "Dein Übungsbonus (+${stats.proficiencyBonus}) wird auf alle Angriffe mit geübten Waffen, geübte Fertigkeiten, geübte Rettungswürfe (Weisheit & Charisma) sowie deinen Zauber-DC und Zauberangriffsbonus addiert.",
+                        keyProperties = listOf(
+                            "Stufe 1–4" to "+2",
+                            "Stufe 5–8" to "+3",
+                            "Stufe 9–12" to "+4",
+                            "Stufe 13–16" to "+5",
+                            "Stufe 17–20" to "+6"
+                        )
+                    )
+                )
+            },
+            onShowSpeedDetail = {
+                val meters = "%.1f".format(stats.speedFt * 0.3)
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Bewegungsreichweite",
+                        subtitle = "Speed • Spezies: ${character.species.displayName}",
+                        badge = "${stats.speedFt} ft",
+                        icon = "🏃",
+                        description = "Du kannst dich in jedem deiner Züge bis zu ${stats.speedFt} ft (ca. $meters m) weit bewegen. Schwieriges Gelände kostet pro ft Bewegung das Doppelte.",
+                        keyProperties = listOf(
+                            "Basiswert" to "${character.species.baseSpeedFt} ft",
+                            "Aktuell" to "${stats.speedFt} ft ($meters m)"
+                        )
+                    )
+                )
+            },
+            onShowHitDiceDetail = {
+                val conMod = stats.modifiers[Ability.CONSTITUTION] ?: 0
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Trefferwürfel (Hit Dice)",
+                        subtitle = "Paladin (d10)",
+                        badge = "${stats.remainingHitDice}/${stats.maxHitDice} frei",
+                        icon = "🎲",
+                        description = "Während einer Kurzen Rast kannst du verfügbare Trefferwürfel ausgeben, um jeweils 1d10 + CON (${Ability.formatModifier(conMod)}) Trefferpunkte zu heilen. Bei einer Langen Rast regenerierst du die Hälfte deiner maximalen Trefferwürfel (mindestens 1).",
+                        keyProperties = listOf(
+                            "Würfelart" to "d10",
+                            "Verfügbar" to "${stats.remainingHitDice} / ${stats.maxHitDice}",
+                            "Heilung pro Würfel" to "1d10 ${Ability.formatModifier(conMod)}"
+                        )
                     )
                 )
             }
@@ -233,7 +325,7 @@ fun CombatDashboardScreen(
             )
         }
 
-        // Status-Zustände (Conditions Tracker - D&D 2024)
+        // Status-Zustände (Conditions Tracker)
         ConditionsSection(
             activeConditions = character.activeConditions,
             onToggleCondition = { viewModel.toggleCondition(it) },
@@ -242,14 +334,113 @@ fun CombatDashboardScreen(
             remainingLayOnHands = stats.remainingLayOnHands
         )
 
+        // Konzentrations-Check Hinweis bei erlittenem Schaden
+        concentrationCheck?.let { (buffId, spellName, dc) ->
+            val conSave = stats.savingThrows[Ability.CONSTITUTION] ?: 0
+            Surface(
+                color = SmiteBlue.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, SmiteBlue),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "🧠 Konzentrations-Save (CON): DC $dc",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PaladinGoldBright
+                        )
+                        Text(
+                            text = "Zauber: $spellName • Dein CON-Save: ${Ability.formatModifier(conSave)}",
+                            fontSize = 11.5.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = { concentrationCheck = null },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f).height(32.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Bestanden ✓", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.deactivateBuff(buffId)
+                                concentrationCheck = null
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HealthRed),
+                            border = BorderStroke(1.dp, HealthRed.copy(alpha = 0.7f)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f).height(32.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Verloren ✕", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // Health Card
         HealthCard(
             currentHp = stats.currentHp,
             maxHp = stats.maxHp,
             tempHp = stats.tempHp,
-            onTakeDamage = { viewModel.takeDamage(it) },
+            onTakeDamage = { amount ->
+                viewModel.takeDamage(amount)
+                val activeConc = stats.activeBuffs.firstOrNull { it.isConcentration }
+                if (activeConc != null && amount > 0) {
+                    val dc = maxOf(10, amount / 2)
+                    concentrationCheck = Triple(activeConc.id, activeConc.name, dc)
+                }
+            },
             onHeal = { viewModel.heal(it) },
-            onSetTempHp = { viewModel.setTempHp(it) }
+            onSetTempHp = { viewModel.setTempHp(it) },
+            onShowDetail = {
+                val conMod = stats.modifiers[Ability.CONSTITUTION] ?: 0
+                val lvl1 = 10 + conMod
+                val higherLvls = if (character.level > 1) (character.level - 1) * (6 + conMod) else 0
+                val hasTough = character.feats.any { it.contains("Tough", ignoreCase = true) }
+                val toughBonus = if (hasTough) character.level * 2 else 0
+                val props = buildList {
+                    add("Stufe 1 (10 + CON)" to "$lvl1 HP")
+                    if (character.level > 1) {
+                        add("Stufen 2–${character.level} (${character.level - 1} × (6 + CON))" to "+$higherLvls HP")
+                    }
+                    if (hasTough) {
+                        add("Talent: Tough (2 × Stufe)" to "+$toughBonus HP")
+                    }
+                    if (character.maxHpManualAdjustment != 0) {
+                        val sign = if (character.maxHpManualAdjustment > 0) "+" else ""
+                        add("Manuelle Anpassung" to "$sign${character.maxHpManualAdjustment} HP")
+                    }
+                    if (character.dmOverrides.hpMaxBonus != 0) {
+                        val sign = if (character.dmOverrides.hpMaxBonus > 0) "+" else ""
+                        add("DM-Override Bonus" to "$sign${character.dmOverrides.hpMaxBonus} HP")
+                    }
+                    add("Maximale HP" to "${stats.maxHp} HP")
+                    add("Aktuelle HP / Temp HP" to "${stats.currentHp} HP" + if (stats.tempHp > 0) " (+${stats.tempHp} Temp)" else "")
+                }
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Trefferpunkte (HP)",
+                        subtitle = "Zusammensetzung der maximalen HP",
+                        badge = "${stats.currentHp}/${stats.maxHp} HP",
+                        icon = "❤️",
+                        description = "Über die Buttons +1 / +5 kannst du auch Werte über deinem Maximum eintragen (z. B. für temporäre Bonus-HP-Effekte). Tippe auf die HP-Zahl, um klassische Temporäre HP zu verwalten.",
+                        keyProperties = props
+                    )
+                )
+            }
         )
 
         // Equipped Weapons & Attacks Card mit Smite-Rechner & Extra Attack
@@ -258,6 +449,7 @@ fun CombatDashboardScreen(
             spellSlots = stats.spellSlots,
             preparedSpells = preparedSpells,
             attacksPerAction = stats.attacksPerAction,
+            canUseFreeSmite = character.level >= 2 && !character.freeDivineSmiteUsed,
             onUseSlot = { viewModel.useSpellSlot(it) },
             onTriggerSmite = { smite, slotLevel ->
                 if (smite.isConcentration) {
@@ -270,6 +462,7 @@ fun CombatDashboardScreen(
                     viewModel.useSpellSlot(slotLevel)
                 }
             },
+            onUseFreeSmite = { viewModel.useFreeDivineSmite() },
             onShowDetail = { viewModel.showDetail(it) }
         )
 
@@ -280,6 +473,7 @@ fun CombatDashboardScreen(
                 freeUsageUsed = character.freeFindSteedUsed,
                 currentHp = stats.steedCurrentHp,
                 maxHp = stats.steedMaxHp,
+                steedAc = stats.steedAc,
                 spellAttackBonus = stats.spellAttackBonus,
                 spellSaveDc = stats.spellSaveDc,
                 creatureType = character.steedCreatureType,
@@ -303,9 +497,10 @@ fun CombatDashboardScreen(
             activeBuffIds = character.activeBuffIds,
             chaMod = chaMod,
             alwaysPreparedIds = alwaysPreparedMap.keys,
+            canUseFreeSmite = character.level >= 2 && !character.freeDivineSmiteUsed,
+            onUseFreeSmite = { viewModel.useFreeDivineSmite() },
             onUseSlot = { viewModel.useSpellSlot(it) },
             onRestoreSlot = { viewModel.restoreSpellSlot(it) },
-            onOpenSelectDialog = { showPreparedSpellsDialog = true },
             onToggleBuff = { buffId, isConcentration, slotToConsume ->
                 viewModel.toggleBuff(buffId, isConcentration, slotToConsume)
             },
@@ -323,6 +518,8 @@ fun CombatDashboardScreen(
                 maxUses = stats.maxChannelDivinity,
                 oath = character.oath,
                 chaMod = chaMod,
+                spellSaveDc = stats.spellSaveDc,
+                characterLevel = character.level,
                 activeBuffIds = character.activeBuffIds,
                 canRegainSpellSlot = canRegainSpellSlot,
                 onUse = { viewModel.useChannelDivinity() },
@@ -335,7 +532,7 @@ fun CombatDashboardScreen(
                     )
                 },
                 onHarnessDivinePower = {
-                    viewModel.harnessDivinePower(1)
+                    viewModel.harnessDivinePower()
                 },
                 onShowDetail = { viewModel.showDetail(it) }
             )
@@ -345,7 +542,7 @@ fun CombatDashboardScreen(
         LayOnHandsCard(
             remaining = stats.remainingLayOnHands,
             maxPool = stats.maxLayOnHands,
-            onUse = { viewModel.useLayOnHands(it) },
+            onUse = { amount, healSelf -> viewModel.useLayOnHands(amount, healSelf) },
             onCureCondition = { viewModel.cureConditionLayOnHands() },
             onShowDetail = {
                 viewModel.showDetail(
@@ -355,7 +552,7 @@ fun CombatDashboardScreen(
                         badge = "Bonus-Aktion",
                         icon = "💚",
                         keyProperties = listOf(
-                            "Aktionstyp" to "Bonus-Aktion (D&D 2024)",
+                            "Aktionstyp" to "Bonus-Aktion",
                             "Reichweite" to "Berührung",
                             "Pool-Größe" to "${stats.maxLayOnHands} HP (5 x Stufe ${character.level})",
                             "Erholung" to "Lange Rast"
@@ -364,7 +561,7 @@ fun CombatDashboardScreen(
                             "Heilung: Beliebige Anzahl Trefferpunkte aus deinem Pool (aktuell noch ${stats.remainingLayOnHands} HP) auf eine berührte Kreatur übertragen.",
                             "Vergiftung heilen: 5 Trefferpunkte aus dem Pool aufwenden, um den Zustand 'Vergiftet' (Poisoned) bei einer Kreatur zu heilen."
                         ),
-                        description = "Deine gesegnete Berührung lindert Wunden und vertreibt Gifte. In den D&D 2024 Regeln wird Handauflegen als Bonus-Aktion ausgeführt, sodass du im selben Zug noch mit deiner Waffe angreifen oder einen Zauber wirken kannst!"
+                        description = "Deine gesegnete Berührung lindert Wunden und vertreibt Gifte. Handauflegen wird als Bonus-Aktion ausgeführt, sodass du im selben Zug noch mit deiner Waffe angreifen oder einen Zauber wirken kannst!"
                     )
                 )
             }
@@ -400,10 +597,30 @@ fun CombatDashboardScreen(
         }
 
         if (stats.hasAuraOfProtection) {
+            val showAuraOfProtectionDetail = {
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Schutz-Aura (Aura of Protection)",
+                        subtitle = "Klassenmerkmal Paladin (Stufe 6)",
+                        badge = "+${stats.auraOfProtectionBonus} • ${stats.auraRangeFt} ft",
+                        icon = "✨",
+                        description = "Du und verbündete Kreaturen innerhalb von ${stats.auraRangeFt} ft um dich herum erhalten einen Bonus in Höhe deines Charisma-Modifikators (mindestens +1) auf alle Rettungswürfe. Die Aura ist nur aktiv, solange du bei Bewusstsein bist.",
+                        keyProperties = listOf(
+                            "Bonus" to "+${stats.auraOfProtectionBonus} (CHA-Mod, min. +1)",
+                            "Reichweite" to "${stats.auraRangeFt} ft",
+                            "Bedingung" to "Bei Bewusstsein (nicht bewusstlos)"
+                        )
+                    )
+                )
+            }
             Surface(
                 color = PaladinGold.copy(alpha = 0.15f),
                 shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, PaladinGold.copy(alpha = 0.5f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, PaladinGold.copy(alpha = 0.5f)),
+                modifier = Modifier.combinedClickable(
+                    onClick = showAuraOfProtectionDetail,
+                    onLongClick = showAuraOfProtectionDetail
+                )
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -422,10 +639,30 @@ fun CombatDashboardScreen(
         }
 
         if (stats.hasAuraOfCourage) {
+            val showAuraOfCourageDetail = {
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Aura des Mutes (Aura of Courage)",
+                        subtitle = "Klassenmerkmal Paladin (Stufe 10)",
+                        badge = "${stats.auraRangeFt} ft",
+                        icon = "🦁",
+                        description = "Solange du bei Bewusstsein bist, können weder du noch Verbündete innerhalb von ${stats.auraRangeFt} ft um dich herum verängstigt (Frightened) werden.",
+                        keyProperties = listOf(
+                            "Schutz" to "Immunität gegen Verängstigt (Frightened)",
+                            "Reichweite" to "${stats.auraRangeFt} ft",
+                            "Bedingung" to "Bei Bewusstsein (nicht bewusstlos)"
+                        )
+                    )
+                )
+            }
             Surface(
                 color = ChaunteaGreen.copy(alpha = 0.20f),
                 shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, ChaunteaGreenBright.copy(alpha = 0.6f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, ChaunteaGreenBright.copy(alpha = 0.6f)),
+                modifier = Modifier.combinedClickable(
+                    onClick = showAuraOfCourageDetail,
+                    onLongClick = showAuraOfCourageDetail
+                )
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -486,7 +723,6 @@ fun CombatDashboardScreen(
                     mod = mod,
                     save = save,
                     isProficientSave = isProf,
-                    hasAura = stats.hasAuraOfProtection,
                     onClick = showDetailAction,
                     onLongClick = showDetailAction,
                     modifier = Modifier.weight(1f)
@@ -499,7 +735,52 @@ fun CombatDashboardScreen(
             isExpanded = isSkillsExpanded,
             skillModifiers = stats.skillModifiers,
             proficientSkills = character.proficientSkills,
-            expertiseSkills = character.expertiseSkills
+            expertiseSkills = character.expertiseSkills,
+            onShowSkillDetail = { skill ->
+                val abilityMod = stats.modifiers[skill.ability] ?: 0
+                val totalMod = stats.skillModifiers[skill] ?: abilityMod
+                val isExp = skill in character.expertiseSkills
+                val isProf = skill in character.proficientSkills
+                val trainingLabel = when {
+                    isExp -> "Expertise (+${stats.proficiencyBonus * 2})"
+                    isProf -> "Geübt (+${stats.proficiencyBonus})"
+                    else -> "Ungeübt (+0)"
+                }
+                val skillDesc = when (skill) {
+                    Skill.ATHLETICS -> "Klettern, Springen, Schwimmen, Ringen und kraftvolle körperliche Anstrengungen."
+                    Skill.ACROBATICS -> "Gleichgewicht halten, Rollen, Salti und geschickte Ausweichmanöver."
+                    Skill.SLEIGHT_OF_HAND -> "Taschendiebstahl, geschicktes Manipulieren kleiner Objekte oder Verstecken von Gegenständen."
+                    Skill.STEALTH -> "Leises Schleichen, Verstecken und unentdecktes Bewegen."
+                    Skill.ARCANA -> "Wissen über Zauber, magische Gegenstände, Ebenen der Existenz und arkane Traditionen."
+                    Skill.HISTORY -> "Wissen über historische Ereignisse, Legenden, Königreiche und alte Kriege."
+                    Skill.INVESTIGATION -> "Hinweise kombinieren, Verstecke finden und Rätsel oder Mechanismen durchschauen."
+                    Skill.NATURE -> "Wissen über Gelände, Pflanzen, Tiere, Wetter und natürliche Zyklen."
+                    Skill.RELIGION -> "Wissen über Götter, Rituale, Gebete, heilige Symbole und Kulte."
+                    Skill.ANIMAL_HANDLING -> "Tiere beruhigen, lenken oder deren Absichten einschätzen."
+                    Skill.INSIGHT -> "Die wahren Absichten, Gefühle oder Lügen einer Person erkennen."
+                    Skill.MEDICINE -> "Wunden versorgen, Krankheiten einschätzen oder Todesursachen bestimmen."
+                    Skill.PERCEPTION -> "Versteckte Gefahren, Geräusche, Details oder Gegner in der Umgebung bemerken."
+                    Skill.SURVIVAL -> "Spuren lesen, jagen, navigieren und Gefahren in der Wildnis überleben."
+                    Skill.DECEPTION -> "Lügen, Täuschung, Verkleidung und irreführende Behauptungen."
+                    Skill.INTIMIDATION -> "Gegenüber durch Drohungen, Präsenz oder Entschlossenheit einschüchtern."
+                    Skill.PERFORMANCE -> "Publikum durch Musik, Tanz, Schauspiel oder Redekunst unterhalten."
+                    Skill.PERSUASION -> "Andere durch Diplomatie, Höflichkeit oder gute Argumente überzeugen."
+                }
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "${skill.displayName} (${skill.ability.abbreviation})",
+                        subtitle = "Fertigkeit",
+                        badge = Ability.formatModifier(totalMod),
+                        icon = "🎲",
+                        description = skillDesc,
+                        keyProperties = listOf(
+                            "Attribut (${skill.ability.displayName})" to Ability.formatModifier(abilityMod),
+                            "Ausbildung" to trainingLabel,
+                            "Gesamtbonus" to Ability.formatModifier(totalMod)
+                        )
+                    )
+                )
+            }
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -534,8 +815,8 @@ fun CombatDashboardScreen(
             remainingHitDice = stats.remainingHitDice,
             conMod = conMod,
             onDismiss = { showShortRestDialog = false },
-            onConfirm = { diceSpent ->
-                viewModel.performShortRest(diceSpent, 0)
+            onConfirm = { diceSpent, healedHp ->
+                viewModel.performShortRest(diceSpent, healedHp)
                 showShortRestDialog = false
             }
         )
@@ -560,22 +841,6 @@ fun CombatDashboardScreen(
                 viewModel.updateDmOverrides(overrides)
                 showDmOverrideDialog = false
             }
-        )
-    }
-
-    if (showPreparedSpellsDialog) {
-        PreparedSpellsDialog(
-            allSpells = allSpells,
-            currentPreparedIds = character.preparedSpellIds,
-            maxPreparedAllowed = stats.maxPreparedSpells,
-            characterLevel = character.level,
-            alwaysPreparedSpells = alwaysPreparedMap,
-            onDismiss = { showPreparedSpellsDialog = false },
-            onSave = { updatedPreparedIds ->
-                viewModel.setPreparedSpells(updatedPreparedIds)
-                showPreparedSpellsDialog = false
-            },
-            onShowDetail = { viewModel.showDetail(it) }
         )
     }
 }

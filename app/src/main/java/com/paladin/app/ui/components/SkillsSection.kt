@@ -5,7 +5,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +43,8 @@ fun SkillsSection(
     proficientSkills: Set<Skill>,
     modifier: Modifier = Modifier,
     expertiseSkills: Set<Skill> = emptySet(),
-    onCycleSkillTraining: ((Skill) -> Unit)? = null
+    onCycleSkillTraining: ((Skill) -> Unit)? = null,
+    onShowSkillDetail: ((Skill) -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = isExpanded,
@@ -101,7 +103,8 @@ fun SkillsSection(
                                 modifier = skillModifiers[skill] ?: 0,
                                 isProficient = skill in proficientSkills,
                                 isExpertise = skill in expertiseSkills,
-                                onClick = onCycleSkillTraining?.let { cb -> { cb(skill) } }
+                                onClick = onCycleSkillTraining?.let { cb -> { cb(skill) } },
+                                onLongClick = onShowSkillDetail?.let { cb -> { cb(skill) } }
                             )
                         }
                     }
@@ -114,7 +117,8 @@ fun SkillsSection(
                                 modifier = skillModifiers[skill] ?: 0,
                                 isProficient = skill in proficientSkills,
                                 isExpertise = skill in expertiseSkills,
-                                onClick = onCycleSkillTraining?.let { cb -> { cb(skill) } }
+                                onClick = onCycleSkillTraining?.let { cb -> { cb(skill) } },
+                                onLongClick = onShowSkillDetail?.let { cb -> { cb(skill) } }
                             )
                         }
                     }
@@ -124,18 +128,27 @@ fun SkillsSection(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SkillCheckRow(
     skill: Skill,
     modifier: Int,
     isProficient: Boolean,
     isExpertise: Boolean = false,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = { onClick?.invoke() ?: onLongClick?.invoke() },
+                        onLongClick = onLongClick
+                    )
+                } else Modifier
+            )
             .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

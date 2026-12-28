@@ -1,8 +1,10 @@
 package com.paladin.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,7 @@ import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConditionsSection(
     activeConditions: Set<Condition>,
@@ -117,7 +120,10 @@ fun ConditionsSection(
                             color = HealthRed.copy(alpha = 0.20f),
                             shape = RoundedCornerShape(8.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, HealthRed.copy(alpha = 0.6f)),
-                            modifier = Modifier.clickable { selectedConditionForDetail = condition }
+                            modifier = Modifier.combinedClickable(
+                                onClick = { selectedConditionForDetail = condition },
+                                onLongClick = { selectedConditionForDetail = condition }
+                            )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

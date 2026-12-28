@@ -131,7 +131,7 @@ fun EditSteedHpDialog(
 
                 // Max HP Adjustment
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Maximale HP (Standard D&D 2024: $maxHp):", fontSize = 12.sp, color = TextSecondary)
+                    Text("Maximale HP (Standard: $maxHp):", fontSize = 12.sp, color = TextSecondary)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

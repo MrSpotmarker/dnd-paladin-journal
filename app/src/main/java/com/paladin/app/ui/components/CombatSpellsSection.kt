@@ -73,11 +73,12 @@ fun SpellsAndSlotsSection(
     chaMod: Int,
     onUseSlot: (Int) -> Unit,
     onRestoreSlot: (Int) -> Unit,
-    onOpenSelectDialog: () -> Unit,
     onToggleBuff: (buffId: String, isConcentration: Boolean, consumeSlotLevel: Int?) -> Unit,
     onCastInstant: (spellId: String, slotLevel: Int) -> Unit,
     modifier: Modifier = Modifier,
     alwaysPreparedIds: Set<String> = emptySet(),
+    canUseFreeSmite: Boolean = false,
+    onUseFreeSmite: () -> Unit = {},
     onShowDetail: (DetailItem) -> Unit = {}
 ) {
     var isExpanded by remember { mutableStateOf(true) }
@@ -101,12 +102,36 @@ fun SpellsAndSlotsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val totalSlots = spellSlots.sumOf { it.maxSlots }
+                val remainingSlots = spellSlots.sumOf { it.remainingSlots }
+                val selectablePreparedCount = preparedSpells.count { it.id !in alwaysPreparedIds }
+                val fixedPreparedCount = preparedSpells.count { it.id in alwaysPreparedIds }
+                val fixedSuffix = if (fixedPreparedCount > 0) " (+$fixedPreparedCount fest)" else ""
+                val showSpellSlotsDetail = {
+                    onShowDetail(
+                        DetailItem.FeatureInfo(
+                            title = "Zauber & Zauberplätze",
+                            subtitle = "Paladin-Zauberwirken (Charisma)",
+                            badge = "$remainingSlots/$totalSlots Slots frei",
+                            icon = "✨",
+                            description = "Beim Wirken eines Zaubers (Grad 1 oder höher) gibst du einen Zauberplatz mindestens seines Grades aus. Viele Zauber werden stärker, wenn du sie mit einem höheren Zauberplatz wirkst (Hochstufen / Upcasting). Alle verbrauchten Zauberplätze erholen sich bei einer Langen Rast.",
+                            keyProperties = listOf(
+                                "Vorbereitet" to "$selectablePreparedCount / $maxPrepared$fixedSuffix",
+                                "Freie Zauberplätze" to "$remainingSlots / $totalSlots",
+                                "Erholung" to "Lange Rast"
+                            )
+                        )
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { isExpanded = !isExpanded }
+                        .combinedClickable(
+                            onClick = { isExpanded = !isExpanded },
+                            onLongClick = showSpellSlotsDetail
+                        )
                 ) {
                     Text("✨", fontSize = 16.sp)
                     Column {
@@ -116,11 +141,6 @@ fun SpellsAndSlotsSection(
                             fontWeight = FontWeight.Bold,
                             color = PaladinGold
                         )
-                        val totalSlots = spellSlots.sumOf { it.maxSlots }
-                        val remainingSlots = spellSlots.sumOf { it.remainingSlots }
-                        val selectablePreparedCount = preparedSpells.count { it.id !in alwaysPreparedIds }
-                        val fixedPreparedCount = preparedSpells.count { it.id in alwaysPreparedIds }
-                        val fixedSuffix = if (fixedPreparedCount > 0) " (+$fixedPreparedCount fest)" else ""
                         Text(
                             text = "$selectablePreparedCount/$maxPrepared vorbereitet$fixedSuffix • $remainingSlots/$totalSlots Slots frei",
                             fontSize = 11.sp,
@@ -130,25 +150,16 @@ fun SpellsAndSlotsSection(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilledTonalButton(
-                        onClick = onOpenSelectDialog,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text("✏️ Zauber", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    IconButton(
-                        onClick = { isExpanded = !isExpanded },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = if (isExpanded) "Zauber einklappen" else "Zauber ausklappen",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                IconButton(
+                    onClick = { isExpanded = !isExpanded },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Zauber einklappen" else "Zauber ausklappen",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
@@ -238,7 +249,7 @@ fun SpellsAndSlotsSection(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Keine Zauber vorbereitet.\nTippe auf '✏️ Zauber', um Paladin-Zauber auszurüsten.",
+                                text = "Keine Zauber vorbereitet.\nÖffne den Tab 'Zauberbuch', um Paladin-Zauber vorzubereiten.",
                                 color = TextSecondary,
                                 fontSize = 12.sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -274,16 +285,22 @@ fun SpellsAndSlotsSection(
                             SpellGroupHeader("⚡ Smites (Bonus-Aktion bei Treffer • ${smiteSpells.size})")
                             smiteSpells.forEach { spell ->
                                 val slotToUse = lowestSlotForLevel(spell.level)
+                                val isFreeDivineSmiteAvailable = canUseFreeSmite && isDivineSmiteSpell(spell)
                                 PreparedSpellCombatRow(
                                     spell = spell,
                                     isActiveBuff = spell.id in activeBuffIds,
                                     hasAvailableSlots = hasSlotForLevel(spell.level),
                                     chaMod = chaMod,
+                                    isFreeCastAvailable = isFreeDivineSmiteAvailable,
                                     onToggleBuff = { consumeSlot ->
                                         onToggleBuff(spell.id, spell.isConcentration, if (consumeSlot) slotToUse else null)
                                     },
                                     onCastInstant = {
-                                        onCastInstant(spell.id, slotToUse ?: spell.level)
+                                        if (isFreeDivineSmiteAvailable) {
+                                            onUseFreeSmite()
+                                        } else {
+                                            onCastInstant(spell.id, slotToUse ?: spell.level)
+                                        }
                                     },
                                     onShowDetail = { onShowDetail(DetailItem.SpellInfo(spell)) }
                                 )
@@ -320,6 +337,12 @@ fun SpellsAndSlotsSection(
 private fun isSmiteSpell(spell: Spell): Boolean =
     spell.name.contains("smite", ignoreCase = true) || spell.id.contains("smite", ignoreCase = true)
 
+private fun isDivineSmiteSpell(spell: Spell): Boolean =
+    spell.id == "srd_paladins_smite" ||
+        spell.id == "divine_smite" ||
+        spell.name.contains("Divine Smite", ignoreCase = true) ||
+        spell.name.contains("Paladin's Smite", ignoreCase = true)
+
 private fun isBuffSpell(spell: Spell): Boolean =
     !isSmiteSpell(spell) && (spell.isConcentration || spell.id in setOf(
         "srd_shield_of_faith", "srd_bless", "srd_divine_favor",
@@ -347,6 +370,7 @@ fun PreparedSpellCombatRow(
     chaMod: Int,
     onToggleBuff: (consumeSlot: Boolean) -> Unit,
     onCastInstant: () -> Unit,
+    isFreeCastAvailable: Boolean = false,
     onShowDetail: () -> Unit = {}
 ) {
     // Nach D&D 2024 sind Smites Bonus-Aktions-Zauber unmittelbar nach einem Treffer (kein Buff-Toggle).
@@ -464,16 +488,20 @@ fun PreparedSpellCombatRow(
                 } else {
                     Button(
                         onClick = onCastInstant,
-                        enabled = hasAvailableSlots,
+                        enabled = hasAvailableSlots || isFreeCastAvailable,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SmiteBlue,
-                            contentColor = Color.White
+                            containerColor = if (isFreeCastAvailable) PaladinGold else SmiteBlue,
+                            contentColor = if (isFreeCastAvailable) DarkNavyBackground else Color.White
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(30.dp),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Wirken", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isFreeCastAvailable) "Gratis" else "Wirken",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

@@ -117,7 +117,7 @@ fun FeatsDialog(
                             color = PaladinGold
                         )
                         Text(
-                            text = "Sauber getrennt nach D&D 2024 Konzepten",
+                            text = "Sauber getrennt nach Kategorie",
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -185,7 +185,7 @@ fun FeatsDialog(
                             text = when {
                                 isGeneralOverLimit -> "Zu viele Allgemeine Talente für Stufe $characterLevel (max. $generalMax). Statt eines Allgemeinen Talents darfst du auch ein weiteres Herkunftstalent wählen."
                                 selectedFeats.size > standardLimit -> "Mehr Talente gewählt als laut Standard vorgesehen (+${selectedFeats.size - standardLimit}). Überschreitungen sind erlaubt!"
-                                else -> "D&D 2024: Statt eines Allgemeinen Talents darf auch ein weiteres Herkunftstalent gewählt werden."
+                                else -> "Statt eines Allgemeinen Talents darf auch ein weiteres Herkunftstalent gewählt werden."
                             },
                             fontSize = 10.5.sp,
                             color = if (isOverLimit) HealthRed.copy(alpha = 0.9f) else TextSecondary

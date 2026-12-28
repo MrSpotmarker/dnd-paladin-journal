@@ -58,6 +58,7 @@ fun FaithfulSteedCard(
     freeUsageUsed: Boolean,
     currentHp: Int,
     maxHp: Int,
+    steedAc: Int,
     spellAttackBonus: Int,
     spellSaveDc: Int,
     creatureType: String,
@@ -184,7 +185,7 @@ fun FaithfulSteedCard(
                         fontWeight = FontWeight.Bold,
                         color = hpBarColor
                     )
-                    Text("🛡️ 13 RK", fontSize = 11.sp, color = TextPrimary)
+                    Text("🛡️ $steedAc RK", fontSize = 11.sp, color = TextPrimary)
                     Text("💨 60 ft", fontSize = 11.sp, color = TextPrimary)
                     Text("$typeIcon $typeDisplayName", fontSize = 11.sp, color = PaladinGoldBright)
                     Text("⏳ Dauerhaft", fontSize = 11.sp, color = TextSecondary)
@@ -222,7 +223,7 @@ fun FaithfulSteedCard(
                                                 onShowDetail(
                                                     DetailItem.FeatureInfo(
                                                         title = "$label (Otherworldly Steed)",
-                                                        subtitle = "D&D 2024 Find Steed Typ",
+                                                        subtitle = "Find Steed Typ",
                                                         badge = typeKey,
                                                         icon = label.take(2).trim(),
                                                         description = "Beim Rufen des Treuen Reittiers bestimmst du seine kosmische Natur: Himmlisch, Fee oder Unhold. Dies bestimmt die Schadensart des Nahkampf-Hiebs sowie die spezielle Bonus-Aktion des Reittiers.",
@@ -313,7 +314,7 @@ fun FaithfulSteedCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                HeaderStatItem(label = "Rüstung (RK)", value = "13", modifier = Modifier.weight(1f))
+                                HeaderStatItem(label = "Rüstung (RK)", value = "$steedAc", modifier = Modifier.weight(1f))
                                 HeaderStatItem(label = "Tempo", value = "60 ft", modifier = Modifier.weight(1f))
                                 HeaderStatItem(label = "Zauber-SG", value = "$spellSaveDc", modifier = Modifier.weight(1f))
                                 HeaderStatItem(label = "Hieb-Treffer", value = "+$spellAttackBonus", modifier = Modifier.weight(1f))

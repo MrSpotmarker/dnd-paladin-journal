@@ -105,7 +105,7 @@ class CharacterRepository(private val context: Context) {
      * Exportiert den Charakter inklusive komprimierter Bilder in ein .paladin ZIP-Archiv.
      */
     fun exportArchiveBackup(outputStream: java.io.OutputStream): Result<Int> {
-        return CharacterBackupManager.exportBackupArchive(context, outputStream, _character.value)
+        return CharacterBackupManager.exportBackupArchive(outputStream, _character.value)
     }
 
     /**
