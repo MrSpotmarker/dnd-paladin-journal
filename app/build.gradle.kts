@@ -80,6 +80,9 @@ dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
 
+    // Drag & Drop Reordering (LazyColumn mit Auto-Scroll & flüssigen Animationen)
+    implementation("sh.calvin.reorderable:reorderable:3.1.0")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")

@@ -475,6 +475,17 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         repository.updateCharacter(character.value.copy(inventory = remainingInventory))
     }
 
+    fun moveInventoryItem(fromItemId: String, toItemId: String) {
+        val list = character.value.inventory.toMutableList()
+        val fromIndex = list.indexOfFirst { it.id == fromItemId }
+        val toIndex = list.indexOfFirst { it.id == toItemId }
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+            val item = list.removeAt(fromIndex)
+            list.add(toIndex, item)
+            repository.updateCharacter(character.value.copy(inventory = list))
+        }
+    }
+
     fun updateItemQuantity(itemId: String, quantity: Int) {
         val validQuantity = maxOf(1, quantity)
         val updated = character.value.inventory.map { item ->

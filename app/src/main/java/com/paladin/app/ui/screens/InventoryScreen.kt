@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +77,8 @@ import com.paladin.app.ui.theme.SurfaceCard
 import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.io.File
 
 enum class InventoryCategoryFilter(val label: String, val icon: String) {
@@ -101,6 +106,14 @@ fun InventoryScreen(
     var selectedFilter by remember { mutableStateOf(InventoryCategoryFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFullscreenImage by remember { mutableStateOf<String?>(null) }
+    val haptic = LocalHapticFeedback.current
+    val lazyListState = rememberLazyListState()
+    val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        val fromId = from.key as? String ?: return@rememberReorderableLazyListState
+        val toId = to.key as? String ?: return@rememberReorderableLazyListState
+        viewModel.moveInventoryItem(fromId, toId)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
 
     val filteredItems = remember(character.inventory, selectedFilter, searchQuery) {
         val byCategory = when (selectedFilter) {
@@ -318,6 +331,7 @@ fun InventoryScreen(
         }
 
         LazyColumn(
+            state = lazyListState,
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 16.dp)
@@ -339,16 +353,24 @@ fun InventoryScreen(
                 }
             } else {
                 items(filteredItems, key = { it.id }) { item ->
-                    InventoryItemRow(
-                        item = item,
-                        onToggleEquip = { viewModel.toggleEquipItem(item.id) },
-                        onToggleAttune = { viewModel.toggleAttuneItem(item.id) },
-                        onUpdateQuantity = { newQty -> viewModel.updateItemQuantity(item.id, newQty) },
-                        onEdit = { viewModel.startEditingItem(item) },
-                        onDelete = { viewModel.removeItem(item.id) },
-                        onShowDetail = { viewModel.showDetail(DetailItem.ItemInfo(item)) },
-                        onImageClick = { path -> selectedFullscreenImage = path }
-                    )
+                    ReorderableItem(reorderableLazyListState, key = item.id) { isDragging ->
+                        InventoryItemRow(
+                            item = item,
+                            onToggleEquip = { viewModel.toggleEquipItem(item.id) },
+                            onToggleAttune = { viewModel.toggleAttuneItem(item.id) },
+                            onUpdateQuantity = { newQty -> viewModel.updateItemQuantity(item.id, newQty) },
+                            onEdit = { viewModel.startEditingItem(item) },
+                            onDelete = { viewModel.removeItem(item.id) },
+                            onShowDetail = { viewModel.showDetail(DetailItem.ItemInfo(item)) },
+                            onImageClick = { path -> selectedFullscreenImage = path },
+                            isDragging = isDragging,
+                            modifier = Modifier.longPressDraggableHandle(
+                                onDragStarted = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            )
+                        )
+                    }
                 }
             }
         }

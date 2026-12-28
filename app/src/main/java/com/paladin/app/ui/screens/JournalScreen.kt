@@ -3,10 +3,11 @@ package com.paladin.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,8 +35,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,19 +53,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -71,6 +77,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.paladin.app.model.JournalEntry
 import com.paladin.app.ui.CharacterViewModel
+import com.paladin.app.ui.components.FantasyDragGrip
 import com.paladin.app.ui.components.FullscreenImageDialog
 import com.paladin.app.ui.theme.BorderDark
 import com.paladin.app.ui.theme.DarkNavyBackground
@@ -81,6 +88,8 @@ import com.paladin.app.ui.theme.SurfaceCard
 import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.io.File
 
 @Composable
@@ -95,8 +104,17 @@ fun JournalScreen(
     var entryToDelete by remember { mutableStateOf<JournalEntry?>(null) }
     var selectedFullscreenImage by remember { mutableStateOf<String?>(null) }
 
-    // Reorder drag state
-    var draggedIndex by remember { mutableStateOf<Int?>(null) }
+    // Reorder drag state (sh.calvin.reorderable)
+    val haptic = LocalHapticFeedback.current
+    val lazyListState = rememberLazyListState()
+    val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        val fromIdx = entries.indexOfFirst { it.id == from.key }
+        val toIdx = entries.indexOfFirst { it.id == to.key }
+        if (fromIdx >= 0 && toIdx >= 0) {
+            viewModel.moveJournalEntry(fromIdx, toIdx)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -194,6 +212,7 @@ fun JournalScreen(
             }
         } else {
             LazyColumn(
+                state = lazyListState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -201,48 +220,37 @@ fun JournalScreen(
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
-                    val isBeingDragged = draggedIndex == index
-
-                    JournalSectionItem(
-                        entry = entry,
-                        isFirst = index == 0,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < entries.size - 1,
-                        isDragging = isBeingDragged,
-                        onMoveUp = { viewModel.moveJournalEntry(index, index - 1) },
-                        onMoveDown = { viewModel.moveJournalEntry(index, index + 1) },
-                        onDragStart = { draggedIndex = index },
-                        onDragEnd = { draggedIndex = null },
-                        onDragMove = { dragAmountY ->
-                            // Dynamischer Tausch bei vertikalem Drag über Schwellenwert
-                            val threshold = 90f // Pixel-Schwelle für Item-Wechsel
-                            val currentIndex = draggedIndex
-                            if (currentIndex != null) {
-                                if (dragAmountY > threshold && currentIndex < entries.size - 1) {
-                                    viewModel.moveJournalEntry(currentIndex, currentIndex + 1)
-                                    draggedIndex = currentIndex + 1
-                                } else if (dragAmountY < -threshold && currentIndex > 0) {
-                                    viewModel.moveJournalEntry(currentIndex, currentIndex - 1)
-                                    draggedIndex = currentIndex - 1
+                    ReorderableItem(reorderableLazyListState, key = entry.id) { isDragging ->
+                        JournalSectionItem(
+                            entry = entry,
+                            isFirst = index == 0,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < entries.size - 1,
+                            isDragging = isDragging,
+                            dragHandleModifier = Modifier.longPressDraggableHandle(
+                                onDragStarted = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
+                            ),
+                            onMoveUp = { viewModel.moveJournalEntry(index, index - 1) },
+                            onMoveDown = { viewModel.moveJournalEntry(index, index + 1) },
+                            onUpdate = { updatedTitle, updatedContent ->
+                                viewModel.updateJournalEntry(entry.id, updatedTitle, updatedContent)
+                            },
+                            onDeleteRequest = {
+                                entryToDelete = entry
+                            },
+                            onAddPhoto = { uri ->
+                                viewModel.addPhotoToJournalEntry(entry.id, uri, context)
+                            },
+                            onRemovePhoto = { path ->
+                                viewModel.removePhotoFromJournalEntry(entry.id, path)
+                            },
+                            onImageClick = { path ->
+                                selectedFullscreenImage = path
                             }
-                        },
-                        onUpdate = { updatedTitle, updatedContent ->
-                            viewModel.updateJournalEntry(entry.id, updatedTitle, updatedContent)
-                        },
-                        onDeleteRequest = {
-                            entryToDelete = entry
-                        },
-                        onAddPhoto = { uri ->
-                            viewModel.addPhotoToJournalEntry(entry.id, uri, context)
-                        },
-                        onRemovePhoto = { path ->
-                            viewModel.removePhotoFromJournalEntry(entry.id, path)
-                        },
-                        onImageClick = { path ->
-                            selectedFullscreenImage = path
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -302,11 +310,9 @@ fun JournalSectionItem(
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     isDragging: Boolean,
+    dragHandleModifier: Modifier,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDragStart: () -> Unit,
-    onDragEnd: () -> Unit,
-    onDragMove: (Float) -> Unit,
     onUpdate: (String, String) -> Unit,
     onDeleteRequest: () -> Unit,
     onAddPhoto: (Uri) -> Unit,
@@ -318,6 +324,8 @@ fun JournalSectionItem(
     }
     var contentText by remember(entry.id, entry.content) { mutableStateOf(entry.content) }
     var isEditingTitle by remember { mutableStateOf(false) }
+    var isExpanded by rememberSaveable(entry.id) { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f, label = "journalArrowRotation")
 
     // Photo picker launcher
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -328,13 +336,17 @@ fun JournalSectionItem(
         }
     }
 
-    // Drag gesture tracking
-    var accumulatedDragY by remember { mutableFloatStateOf(0f) }
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .zIndex(if (isDragging) 10f else 1f),
+            .zIndex(if (isDragging) 10f else 1f)
+            .graphicsLayer {
+                if (isDragging) {
+                    scaleX = 1.02f
+                    scaleY = 1.02f
+                    shadowElevation = 12f
+                }
+            },
         colors = CardDefaults.cardColors(
             containerColor = if (isDragging) SurfaceCardHighlight else SurfaceCard
         ),
@@ -360,39 +372,22 @@ fun JournalSectionItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Drag Handle mit Longpress
+                    // Drag Handle mit Longpress (sh.calvin.reorderable)
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .pointerInput(Unit) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        accumulatedDragY = 0f
-                                        onDragStart()
-                                    },
-                                    onDragEnd = {
-                                        accumulatedDragY = 0f
-                                        onDragEnd()
-                                    },
-                                    onDragCancel = {
-                                        accumulatedDragY = 0f
-                                        onDragEnd()
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        accumulatedDragY += dragAmount.y
-                                        onDragMove(accumulatedDragY)
-                                    }
-                                )
-                            },
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (isDragging) PaladinGold.copy(alpha = 0.25f)
+                                else Color.Transparent
+                            )
+                            .then(dragHandleModifier),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.DragHandle,
-                            contentDescription = "Gedrückt halten zum Verschieben",
-                            tint = if (isDragging) PaladinGoldBright else TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                        FantasyDragGrip(
+                            isDragging = isDragging,
+                            size = 20.dp,
+                            tint = if (isDragging) PaladinGoldBright else TextSecondary.copy(alpha = 0.7f)
                         )
                     }
 
@@ -494,128 +489,178 @@ fun JournalSectionItem(
                             modifier = Modifier.size(15.dp)
                         )
                     }
+
+                    // Expand / Collapse button
+                    IconButton(
+                        onClick = { isExpanded = !isExpanded },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isExpanded) "Einklappen" else "Ausklappen",
+                            tint = if (isExpanded) PaladinGold else TextSecondary,
+                            modifier = Modifier
+                                .size(19.dp)
+                                .rotate(arrowRotation)
+                        )
+                    }
                 }
             }
 
             HorizontalDivider(color = BorderDark.copy(alpha = 0.5f))
 
-            // Dokument-Textbereich für diesen Abschnitt
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = contentText,
-                    onValueChange = {
-                        contentText = it
-                        onUpdate(titleText, it)
-                    },
+            // Eingeklappt: kompakte 2-Zeilen-Vorschau (Tippen klappt aus)
+            AnimatedVisibility(visible = !isExpanded) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 100.dp),
-                    placeholder = {
-                        Text(
-                            text = "Notizen, Questziele oder Geschehnisse eintragen...",
-                            fontSize = 13.sp,
-                            color = TextSecondary.copy(alpha = 0.6f)
-                        )
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PaladinGold.copy(alpha = 0.5f),
-                        unfocusedBorderColor = BorderDark.copy(alpha = 0.4f),
-                        focusedContainerColor = DarkNavyBackground.copy(alpha = 0.4f),
-                        unfocusedContainerColor = DarkNavyBackground.copy(alpha = 0.2f),
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    textStyle = TextStyle(
+                        .clickable { isExpanded = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = contentText.ifBlank { "Noch keine Notizen…" },
                         fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = TextPrimary
-                    ),
-                    shape = RoundedCornerShape(8.dp)
-                )
+                        lineHeight = 18.sp,
+                        color = if (contentText.isBlank()) TextSecondary.copy(alpha = 0.6f) else TextPrimary.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (entry.imagePaths.isNotEmpty()) {
+                        Text(
+                            text = "📷 ${entry.imagePaths.size}",
+                            fontSize = 11.sp,
+                            color = PaladinGold.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                }
             }
 
-            // Fotos / Anhänge Bereich am unteren Rand des Eintrags
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Fotos Thumbnails Row
-                if (entry.imagePaths.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            // Ausgeklappt: vollständiger Editor + Fotos
+            AnimatedVisibility(visible = isExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Dokument-Textbereich für diesen Abschnitt
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
                     ) {
-                        entry.imagePaths.forEach { imagePath ->
-                            Box(
-                                modifier = Modifier.size(64.dp)
-                            ) {
-                                // Thumbnail Image (Clickable for Fullscreen)
-                                AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current)
-                                        .data(File(imagePath))
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = "Journal Foto Thumbnail",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.5.dp, PaladinGold.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                                        .clickable { onImageClick(imagePath) }
+                        OutlinedTextField(
+                            value = contentText,
+                            onValueChange = {
+                                contentText = it
+                                onUpdate(titleText, it)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 100.dp),
+                            placeholder = {
+                                Text(
+                                    text = "Notizen, Questziele oder Geschehnisse eintragen...",
+                                    fontSize = 13.sp,
+                                    color = TextSecondary.copy(alpha = 0.6f)
                                 )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PaladinGold.copy(alpha = 0.5f),
+                                unfocusedBorderColor = BorderDark.copy(alpha = 0.4f),
+                                focusedContainerColor = DarkNavyBackground.copy(alpha = 0.4f),
+                                unfocusedContainerColor = DarkNavyBackground.copy(alpha = 0.2f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            ),
+                            textStyle = TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = TextPrimary
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    }
 
-                                // Delete Badge (✕) on top-right corner
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 4.dp, y = (-4).dp)
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(HealthRed)
-                                        .clickable { onRemovePhoto(imagePath) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Foto entfernen",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                    // Fotos / Anhänge Bereich am unteren Rand des Eintrags
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Fotos Thumbnails Row
+                        if (entry.imagePaths.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                entry.imagePaths.forEach { imagePath ->
+                                    Box(
+                                        modifier = Modifier.size(64.dp)
+                                    ) {
+                                        // Thumbnail Image (Clickable for Fullscreen)
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(File(imagePath))
+                                                .crossfade(true)
+                                                .build(),
+                                            contentDescription = "Journal Foto Thumbnail",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .border(1.5.dp, PaladinGold.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                                .clickable { onImageClick(imagePath) }
+                                        )
+
+                                        // Delete Badge (✕) on top-right corner
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 4.dp, y = (-4).dp)
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(HealthRed)
+                                                .clickable { onRemovePhoto(imagePath) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Foto entfernen",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
 
-                // Button "Foto hinzufügen"
-                OutlinedButton(
-                    onClick = { photoPickerLauncher.launch("image/*") },
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = PaladinGold
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PaladinGold.copy(alpha = 0.4f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddPhotoAlternate,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (entry.imagePaths.isEmpty()) "Foto hinzufügen" else "Weiteres Foto",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                        // Button "Foto hinzufügen"
+                        OutlinedButton(
+                            onClick = { photoPickerLauncher.launch("image/*") },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = PaladinGold
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, PaladinGold.copy(alpha = 0.4f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (entry.imagePaths.isEmpty()) "Foto hinzufügen" else "Weiteres Foto",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
         }

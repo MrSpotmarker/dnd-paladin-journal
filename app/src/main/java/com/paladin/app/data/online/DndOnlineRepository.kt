@@ -1,11 +1,18 @@
 package com.paladin.app.data.online
 
-import com.paladin.app.model.*
+import com.paladin.app.model.ArmorType
+import com.paladin.app.model.FeatCategory
+import com.paladin.app.model.FeatDefinition
+import com.paladin.app.model.Item
+import com.paladin.app.model.ItemEffect
+import com.paladin.app.model.ItemType
+import com.paladin.app.model.Spell
+import com.paladin.app.model.SpellSchool
+import com.paladin.app.model.WeaponMastery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -68,7 +75,7 @@ class DndOnlineRepository {
                         it.name.contains("herb", ignoreCase = true) ||
                         it.name.contains("scroll", ignoreCase = true)
                     }
-                    results.addAll(if (consumables.isNotEmpty()) consumables else magicItems)
+                    results.addAll(consumables.ifEmpty { magicItems })
                 }
                 OnlineSearchCategory.MAGIC_ITEMS -> {
                     results.addAll(searchMagicItemsInternal(encodedQuery).getOrThrow())
@@ -396,7 +403,6 @@ class DndOnlineRepository {
         var duration = "Instantaneous"
         var isConc = false
         var isRit = false
-        var components = "V, S"
 
         // Search in text for keywords
         val lowerText = rawText.lowercase()
@@ -478,14 +484,60 @@ class DndOnlineRepository {
     private fun inferWeaponMastery(name: String): WeaponMastery? {
         val lower = name.lowercase()
         return when {
-            lower.contains("longsword") || lower.contains("langschwert") || lower.contains("sun blade") -> WeaponMastery.SAP
-            lower.contains("greatsword") || lower.contains("zweihänder") -> WeaponMastery.GRAZE
-            lower.contains("halberd") || lower.contains("hellebarde") || lower.contains("glaive") || lower.contains("greataxe") -> WeaponMastery.CLEAVE
-            lower.contains("shortsword") || lower.contains("kurzschwert") || lower.contains("rapier") -> WeaponMastery.VEX
-            lower.contains("dagger") || lower.contains("dolch") || lower.contains("scimitar") -> WeaponMastery.NICK
-            lower.contains("warhammer") || lower.contains("kriegshammer") || lower.contains("morningstar") || lower.contains("morgenstern") -> WeaponMastery.PUSH
-            lower.contains("battleaxe") || lower.contains("streitaxt") || lower.contains("lance") || lower.contains("maul") -> WeaponMastery.TOPPLE
-            lower.contains("flail") || lower.contains("flegel") || lower.contains("club") || lower.contains("knüppel") || lower.contains("quarterstaff") -> WeaponMastery.SLOW
+            // CLEAVE
+            lower.contains("halberd") || lower.contains("hellebarde") ||
+                lower.contains("greataxe") || lower.contains("zweihandaxt") -> WeaponMastery.CLEAVE
+
+            // GRAZE
+            lower.contains("greatsword") || lower.contains("zweihänder") ||
+                lower.contains("glaive") || lower.contains("glefe") -> WeaponMastery.GRAZE
+
+            // NICK
+            lower.contains("dagger") || lower.contains("dolch") ||
+                lower.contains("light hammer") || lower.contains("leichter hammer") ||
+                lower.contains("sickle") || lower.contains("sichel") ||
+                lower.contains("scimitar") || lower.contains("krummsäbel") -> WeaponMastery.NICK
+
+            // PUSH
+            lower.contains("greatclub") || lower.contains("zweihandknüppel") ||
+                lower.contains("warhammer") || lower.contains("kriegshammer") ||
+                lower.contains("pike") ||
+                lower.contains("heavy crossbow") || lower.contains("schwere armbrust") -> WeaponMastery.PUSH
+
+            // SAP
+            lower.contains("longsword") || lower.contains("langschwert") || lower.contains("sun blade") ||
+                lower.contains("mace") || lower.contains("streitkolben") ||
+                lower.contains("spear") || lower.contains("speer") ||
+                lower.contains("flail") || lower.contains("flegel") ||
+                lower.contains("morningstar") || lower.contains("morgenstern") ||
+                lower.contains("war pick") || lower.contains("kriegspicke") -> WeaponMastery.SAP
+
+            // SLOW
+            lower.contains("javelin") || lower.contains("wurfspeer") ||
+                lower.contains("club") || lower.contains("knüppel") ||
+                lower.contains("light crossbow") || lower.contains("leichte armbrust") ||
+                lower.contains("sling") || lower.contains("schleuder") ||
+                lower.contains("whip") || lower.contains("peitsche") ||
+                lower.contains("longbow") || lower.contains("langbogen") ||
+                lower.contains("musket") || lower.contains("muskete") -> WeaponMastery.SLOW
+
+            // TOPPLE
+            lower.contains("quarterstaff") || lower.contains("kampfstab") ||
+                lower.contains("battleaxe") || lower.contains("streitaxt") ||
+                lower.contains("lance") || lower.contains("lanze") ||
+                lower.contains("maul") || lower.contains("zweihandhammer") ||
+                lower.contains("trident") || lower.contains("dreizack") -> WeaponMastery.TOPPLE
+
+            // VEX
+            lower.contains("handaxe") || lower.contains("beil") ||
+                lower.contains("dart") || lower.contains("wurfpfeil") ||
+                lower.contains("shortbow") || lower.contains("kurzbogen") ||
+                lower.contains("rapier") ||
+                lower.contains("shortsword") || lower.contains("kurzschwert") ||
+                lower.contains("blowgun") || lower.contains("blasrohr") ||
+                lower.contains("hand crossbow") || lower.contains("handarmbrust") ||
+                lower.contains("pistol") || lower.contains("pistole") -> WeaponMastery.VEX
+
             else -> null
         }
     }

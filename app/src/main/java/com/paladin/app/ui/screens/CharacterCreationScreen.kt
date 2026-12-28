@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,19 +101,14 @@ fun CharacterCreationScreen(
     var selectedClassSkills by remember { mutableStateOf(setOf(Skill.ATHLETICS, Skill.RELIGION)) }
     var selectedBackgroundSkills by remember { mutableStateOf(setOf(Skill.INSIGHT, Skill.PERSUASION)) }
 
-    // Step 4: Weapon Masteries (choose 2)
-    val availableMasteryWeapons = listOf(
-        "Longsword (Sap)",
-        "Greatsword (Graze)",
-        "Halberd (Cleave)",
-        "Warhammer (Push)",
-        "Mace (Slow)",
-        "Javelin (Slow)",
-        "Shortsword (Vex)",
-        "Dagger (Nick)",
-        "Heavy Crossbow (Push)",
-        "Morningstar (Sap)"
-    )
+    // Step 4: Weapon Masteries (choose 2) — aus dem vollständigen Waffen-Katalog
+    val srdItems by viewModel.srdItems.collectAsState()
+    val availableMasteryWeapons = remember(srdItems) {
+        srdItems
+            .filter { it.type == com.paladin.app.model.ItemType.WEAPON }
+            .sortedBy { it.name.lowercase() }
+            .mapNotNull { item -> item.mastery?.let { "${item.name} (${it.propertyName})" } }
+    }
     var selectedMasteries by remember { mutableStateOf(setOf("Longsword", "Javelin")) }
 
     // Calculate final scores

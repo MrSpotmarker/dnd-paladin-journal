@@ -66,6 +66,7 @@ fun EditWeaponMasteriesDialog(
     val availableWeapons = remember(inventoryWeapons, srdWeapons) {
         (inventoryWeapons + srdWeapons)
             .filter { it.type == ItemType.WEAPON }
+            .sortedBy { it.mastery == null }
             .distinctBy { it.name.lowercase() }
             .sortedWith(compareBy({ it.mastery == null }, { it.name.lowercase() }))
     }

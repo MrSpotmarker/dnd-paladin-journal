@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.paladin.app.model.Item
 import com.paladin.app.model.ItemType
+import com.paladin.app.ui.components.FantasyDragGrip
 import com.paladin.app.ui.theme.BorderDark
 import com.paladin.app.ui.theme.ChaunteaGreen
 import com.paladin.app.ui.theme.ChaunteaGreenBright
@@ -67,6 +70,7 @@ import java.io.File
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun InventoryItemRow(
+    modifier: Modifier = Modifier,
     item: Item,
     onToggleEquip: () -> Unit,
     onToggleAttune: () -> Unit,
@@ -74,7 +78,8 @@ fun InventoryItemRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onShowDetail: () -> Unit = {},
-    onImageClick: (String) -> Unit = {}
+    onImageClick: (String) -> Unit = {},
+    isDragging: Boolean = false
 ) {
     val context = LocalContext.current
     var isExpanded by remember { mutableStateOf(false) }
@@ -83,15 +88,25 @@ fun InventoryItemRow(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
-                onClick = { isExpanded = !isExpanded },
-                onLongClick = onShowDetail
-            ),
+            .graphicsLayer {
+                if (isDragging) {
+                    scaleX = 1.02f
+                    scaleY = 1.02f
+                    shadowElevation = 12f
+                    alpha = 0.96f
+                }
+            },
         colors = CardDefaults.cardColors(
-            containerColor = if (item.isEquipped) SurfaceCardHighlight else SurfaceCard
+            containerColor = when {
+                isDragging -> PaladinGold.copy(alpha = 0.22f)
+                item.isEquipped -> SurfaceCardHighlight
+                else -> SurfaceCard
+            }
         ),
         shape = RoundedCornerShape(12.dp),
-        border = if (item.isEquipped) {
+        border = if (isDragging) {
+            BorderStroke(2.dp, PaladinGold)
+        } else if (item.isEquipped) {
             BorderStroke(1.dp, PaladinGold.copy(alpha = 0.6f))
         } else if (item.type.isConsumableOrPotion) {
             BorderStroke(1.dp, ChaunteaGreen.copy(alpha = 0.45f))
@@ -99,19 +114,51 @@ fun InventoryItemRow(
             BorderStroke(1.dp, BorderDark.copy(alpha = 0.6f))
         }
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            // ── Zeile 1: Titel über die ganze Breite + Menge & Status-Badges + Expand-Pfeil ──
+        Column(modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+            // ── Zeile 1: Großes Drag-Handle (links, getrennt von Card-Long-Press) + Titel & Badges + Expand-Pfeil ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Name & Badges (mit optionalem Thumbnail aus erstem Bild)
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Großes, klar getrenntes Drag-Handle (48dp breit) mit Reorderable-Library
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 48.dp)
+                        .padding(start = 6.dp, end = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isDragging) PaladinGold.copy(alpha = 0.3f)
+                            else SurfaceCardHighlight.copy(alpha = 0.35f)
+                        )
+                        .then(modifier),
+                    contentAlignment = Alignment.Center
                 ) {
+                    FantasyDragGrip(
+                        isDragging = isDragging,
+                        size = 22.dp
+                    )
+                }
+
+                // Klick-/Long-Press-Bereich nur für Titel & Expand (stört das Drag-Handle nicht!)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .combinedClickable(
+                            onClick = { isExpanded = !isExpanded },
+                            onLongClick = onShowDetail
+                        )
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Name & Badges (mit optionalem Thumbnail aus erstem Bild)
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     val thumbnailPath = item.imagePaths.firstOrNull()
                     if (thumbnailPath != null) {
                         AsyncImage(
@@ -180,15 +227,16 @@ fun InventoryItemRow(
                     }
                 }
 
-                // Expand/Collapse Icon
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Zuklappen" else "Aufklappen",
-                    tint = TextSecondary,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(arrowRotation)
-                )
+                    // Expand/Collapse Icon
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Zuklappen" else "Aufklappen",
+                        tint = TextSecondary,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(arrowRotation)
+                    )
+                }
             }
 
             // ── Aufklappbarer Bereich (Typ, Gewicht, Beschreibung & Aktionen) ──
@@ -196,7 +244,7 @@ fun InventoryItemRow(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(start = 12.dp, top = 8.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     HorizontalDivider(color = BorderDark.copy(alpha = 0.5f))
@@ -216,7 +264,7 @@ fun InventoryItemRow(
                         color = TextSecondary
                     )
 
-                    // Beschreibung / Notizen falls vorhanden
+                    // Beschreibung / Notizen, falls vorhanden
                     if (item.description.isNotBlank()) {
                         Text(
                             text = item.description,
