@@ -635,6 +635,28 @@ object CharacterStatsEngine {
     }
 
     /**
+     * Höchster Zaubergrad, für den ein Paladin dieser Stufe Zauberplätze besitzt (D&D 2024).
+     */
+    fun getMaxSpellLevelForLevel(level: Int): Int = when {
+        level >= 17 -> 5
+        level >= 13 -> 4
+        level >= 9 -> 3
+        level >= 5 -> 2
+        else -> 1
+    }
+
+    /**
+     * Ab welcher Paladin-Stufe Zauberplätze dieses Zaubergrads verfügbar sind.
+     */
+    fun getRequiredPaladinLevelForSpellLevel(spellLevel: Int): Int = when (spellLevel) {
+        2 -> 5
+        3 -> 9
+        4 -> 13
+        5 -> 17
+        else -> 1
+    }
+
+    /**
      * Offizielle D&D 2024 PHB Paladin-Tabelle für regulär vorbereitete Zauber.
      * Immer vorbereitete Zauber (Klassenmerkmale & Eid-Zauber) zählen NICHT gegen dieses Limit.
      */

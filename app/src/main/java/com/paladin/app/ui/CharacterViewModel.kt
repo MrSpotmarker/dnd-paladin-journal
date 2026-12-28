@@ -241,6 +241,10 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         if (spellId in currentPrepared) {
             currentPrepared.remove(spellId)
         } else {
+            val targetSpell = allSpells.firstOrNull { it.id == spellId }
+            val maxSpellLevel = CharacterStatsEngine.getMaxSpellLevelForLevel(character.value.level)
+            if (targetSpell != null && targetSpell.level > maxSpellLevel) return
+
             val selectableCount = currentPrepared.count { it !in alwaysPrepared }
             val maxAllowed = calculatedStats.value.maxPreparedSpells
             if (selectableCount < maxAllowed) {

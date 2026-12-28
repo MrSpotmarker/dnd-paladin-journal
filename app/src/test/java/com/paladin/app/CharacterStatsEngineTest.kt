@@ -726,5 +726,21 @@ class CharacterStatsEngineTest {
         assertEquals(2, origin)
         assertEquals(1, general)
     }
+
+    @Test
+    fun testMaxSpellLevelAndRequiredPaladinLevel() {
+        assertEquals(1, CharacterStatsEngine.getMaxSpellLevelForLevel(1))
+        assertEquals(1, CharacterStatsEngine.getMaxSpellLevelForLevel(4))
+        assertEquals(2, CharacterStatsEngine.getMaxSpellLevelForLevel(5))
+        assertEquals(3, CharacterStatsEngine.getMaxSpellLevelForLevel(9))
+        assertEquals(4, CharacterStatsEngine.getMaxSpellLevelForLevel(13))
+        assertEquals(5, CharacterStatsEngine.getMaxSpellLevelForLevel(17))
+
+        assertEquals(1, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(1))
+        assertEquals(5, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(2))
+        assertEquals(9, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(3))
+        assertEquals(13, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(4))
+        assertEquals(17, CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(5))
+    }
 }
 

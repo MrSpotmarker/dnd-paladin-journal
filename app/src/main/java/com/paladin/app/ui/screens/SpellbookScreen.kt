@@ -74,6 +74,12 @@ import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 import java.util.UUID
 
+private enum class SpellVisibilityFilter(val label: String) {
+    PREPARED("Vorbereitet"),
+    AVAILABLE("Verfügbar"),
+    ALL("Alle")
+}
+
 @Composable
 fun SpellbookScreen(
     viewModel: CharacterViewModel,
@@ -84,7 +90,7 @@ fun SpellbookScreen(
     val srdSpells by viewModel.srdSpells.collectAsState()
 
     var selectedLevelFilter by remember { mutableStateOf<Int?>(null) }
-    var onlyPreparedFilter by remember { mutableStateOf(false) }
+    var visibilityFilter by remember { mutableStateOf(SpellVisibilityFilter.AVAILABLE) }
     var showAddSpellDialog by remember { mutableStateOf(false) }
     var showOnlineSearchDialog by remember { mutableStateOf(false) }
 
@@ -96,14 +102,38 @@ fun SpellbookScreen(
         CharacterStatsEngine.getAlwaysPreparedSpells(character.level, character.oath, allSpells)
     }
 
-    val filteredSpells = allSpells.filter { spell ->
-        val isPreparedOrFixed = spell.id in character.preparedSpellIds || spell.id in alwaysPreparedMap
-        (selectedLevelFilter == null || spell.level == selectedLevelFilter) &&
-                (!onlyPreparedFilter || isPreparedOrFixed)
-    }
-
     val selectablePreparedCount = character.preparedSpellIds.count { it !in alwaysPreparedMap }
     val maxPrepared = stats.maxPreparedSpells
+    val maxSpellLevel = remember(character.level) {
+        CharacterStatsEngine.getMaxSpellLevelForLevel(character.level)
+    }
+
+    val filteredSpells = remember(allSpells, selectedLevelFilter, visibilityFilter, maxSpellLevel, character.preparedSpellIds, alwaysPreparedMap) {
+        allSpells
+            .filter { spell ->
+                val isPreparedOrFixed = spell.id in character.preparedSpellIds || spell.id in alwaysPreparedMap
+                val matchesVisibility = when (visibilityFilter) {
+                    SpellVisibilityFilter.AVAILABLE -> spell.level <= maxSpellLevel || isPreparedOrFixed
+                    SpellVisibilityFilter.PREPARED -> isPreparedOrFixed
+                    SpellVisibilityFilter.ALL -> true
+                }
+                val matchesLevel = selectedLevelFilter == null || spell.level == selectedLevelFilter
+                matchesVisibility && matchesLevel
+            }
+            .sortedWith(
+                compareBy<Spell>(
+                    { spell ->
+                        when {
+                            spell.id in alwaysPreparedMap -> 0
+                            spell.id in character.preparedSpellIds -> 1
+                            else -> 2
+                        }
+                    },
+                    { it.level },
+                    { it.name.lowercase() }
+                )
+            )
+    }
 
     Column(
         modifier = modifier
@@ -189,31 +219,45 @@ fun SpellbookScreen(
             }
         }
 
-        // Filters
+        // Filters: Visibility Mode (Standard = Verfügbar) + Grad-Chips
+        val availableLevels = if (visibilityFilter == SpellVisibilityFilter.ALL) 1..5 else 1..maxSpellLevel
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            item {
-                FilterChip(
-                    selected = onlyPreparedFilter,
-                    onClick = { onlyPreparedFilter = !onlyPreparedFilter },
-                    label = { Text("Vorbereitet", fontSize = 11.sp) }
-                )
+            SpellVisibilityFilter.entries.forEach { mode ->
+                item {
+                    FilterChip(
+                        selected = visibilityFilter == mode,
+                        onClick = {
+                            visibilityFilter = mode
+                            if (mode != SpellVisibilityFilter.ALL && (selectedLevelFilter ?: 0) > maxSpellLevel) {
+                                selectedLevelFilter = null
+                            }
+                        },
+                        label = { Text(mode.label, fontSize = 11.sp) }
+                    )
+                }
             }
             item {
                 FilterChip(
                     selected = selectedLevelFilter == null,
                     onClick = { selectedLevelFilter = null },
-                    label = { Text("Alle", fontSize = 11.sp) }
+                    label = { Text("Alle Grade", fontSize = 11.sp) }
                 )
             }
-            (1..5).forEach { lvl ->
+            availableLevels.forEach { lvl ->
                 item {
+                    val isLockedLvl = lvl > maxSpellLevel
                     FilterChip(
                         selected = selectedLevelFilter == lvl,
                         onClick = { selectedLevelFilter = if (selectedLevelFilter == lvl) null else lvl },
-                        label = { Text("Grad $lvl", fontSize = 11.sp) }
+                        label = {
+                            Text(
+                                text = if (isLockedLvl) "🔒 Grad $lvl" else "Grad $lvl",
+                                fontSize = 11.sp
+                            )
+                        }
                     )
                 }
             }
@@ -230,11 +274,15 @@ fun SpellbookScreen(
                 val isAlwaysPrepared = alwaysPreparedSource != null
                 val isPrepared = isAlwaysPrepared || spell.id in character.preparedSpellIds
                 val isCustom = character.customSpells.any { it.id == spell.id }
+                val requiredLevel = if (spell.level > maxSpellLevel) {
+                    CharacterStatsEngine.getRequiredPaladinLevelForSpellLevel(spell.level)
+                } else null
                 SpellCard(
                     spell = spell,
                     isPrepared = isPrepared,
                     isAlwaysPrepared = isAlwaysPrepared,
                     alwaysPreparedSource = alwaysPreparedSource,
+                    requiredPaladinLevel = requiredLevel,
                     isCustom = isCustom,
                     onTogglePrepared = { if (!isAlwaysPrepared) viewModel.togglePrepareSpell(spell.id) },
                     onDelete = if (isCustom && !isAlwaysPrepared) { { viewModel.removeCustomSpell(spell.id) } } else null,
@@ -270,12 +318,14 @@ fun SpellCard(
     isPrepared: Boolean,
     isAlwaysPrepared: Boolean = false,
     alwaysPreparedSource: String? = null,
+    requiredPaladinLevel: Int? = null,
     isCustom: Boolean = false,
     onTogglePrepared: () -> Unit,
     onDelete: (() -> Unit)? = null,
     onShowDetail: () -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val isLockedByLevel = requiredPaladinLevel != null && !isPrepared && !isAlwaysPrepared
 
     Card(
         modifier = Modifier
@@ -347,6 +397,24 @@ fun SpellCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                    } else if (isLockedByLevel) {
+                        Surface(
+                            color = SurfaceCardHighlight.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.5.dp,
+                                BorderDark.copy(alpha = 0.8f)
+                            ),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text(
+                                text = "Ab Stufe $requiredPaladinLevel vorbereitbar (Grad ${spell.level})",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 
@@ -389,15 +457,24 @@ fun SpellCard(
                     } else {
                         IconButton(
                             onClick = onTogglePrepared,
+                            enabled = !isLockedByLevel,
                             modifier = Modifier.background(
-                                if (isPrepared) SpellSlotPurple else SurfaceCardHighlight,
+                                when {
+                                    isPrepared -> SpellSlotPurple
+                                    isLockedByLevel -> SurfaceCardHighlight.copy(alpha = 0.4f)
+                                    else -> SurfaceCardHighlight
+                                },
                                 shape = RoundedCornerShape(8.dp)
                             )
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Vorbereiten",
-                                tint = if (isPrepared) DarkNavyBackground else TextSecondary
+                                imageVector = if (isLockedByLevel) Icons.Default.Lock else Icons.Default.Check,
+                                contentDescription = if (isLockedByLevel) "Noch nicht verfügbar (ab Stufe $requiredPaladinLevel)" else "Vorbereiten",
+                                tint = when {
+                                    isPrepared -> DarkNavyBackground
+                                    isLockedByLevel -> TextSecondary.copy(alpha = 0.45f)
+                                    else -> TextSecondary
+                                }
                             )
                         }
                     }

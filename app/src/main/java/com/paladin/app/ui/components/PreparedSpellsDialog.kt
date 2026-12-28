@@ -72,12 +72,8 @@ fun PreparedSpellsDialog(
     val isOverLimit = selectableCount > maxPreparedAllowed
 
     // Only show spells up to the highest slot level the character can cast
-    val maxSpellLevel = when {
-        characterLevel >= 17 -> 5
-        characterLevel >= 13 -> 4
-        characterLevel >= 9 -> 3
-        characterLevel >= 5 -> 2
-        else -> 1
+    val maxSpellLevel = remember(characterLevel) {
+        com.paladin.app.engine.CharacterStatsEngine.getMaxSpellLevelForLevel(characterLevel)
     }
 
     val availableSpells = remember(allSpells, maxSpellLevel) {
