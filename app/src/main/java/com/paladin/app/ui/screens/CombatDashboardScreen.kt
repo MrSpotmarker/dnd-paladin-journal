@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.paladin.app.data.online.OnlineSearchCategory
 import com.paladin.app.model.Ability
 import com.paladin.app.model.ChannelDivinityDetails
 import com.paladin.app.model.DetailItem
@@ -41,13 +39,10 @@ import com.paladin.app.ui.components.ChannelDivinityCard
 import com.paladin.app.ui.components.CharacterHeader
 import com.paladin.app.ui.components.ConditionsSection
 import com.paladin.app.ui.components.DmOverrideDialog
-import com.paladin.app.ui.components.EditBaseAbilitiesDialog
 import com.paladin.app.ui.components.EquippedWeaponsCard
-import com.paladin.app.ui.components.FeatsDialog
 import com.paladin.app.ui.components.HealthCard
 import com.paladin.app.ui.components.LayOnHandsCard
 import com.paladin.app.ui.components.LongRestDialog
-import com.paladin.app.ui.components.OnlineSearchDialog
 import com.paladin.app.ui.components.PreparedSpellsDialog
 import com.paladin.app.ui.components.ShortRestDialog
 import com.paladin.app.ui.components.SkillsSection
@@ -73,17 +68,17 @@ fun CombatDashboardScreen(
     var showShortRestDialog by remember { mutableStateOf(false) }
     var showLongRestDialog by remember { mutableStateOf(false) }
     var showDmOverrideDialog by remember { mutableStateOf(false) }
-    var showFeatsDialog by remember { mutableStateOf(false) }
-    var showFeatsOnlineSearch by remember { mutableStateOf(false) }
     var isSkillsExpanded by remember { mutableStateOf(false) }
-    var showEditAbilitiesDialog by remember { mutableStateOf(false) }
     var showPreparedSpellsDialog by remember { mutableStateOf(false) }
 
     val allSpells = remember(srdSpells, character.customSpells) {
         srdSpells + character.customSpells
     }
-    val preparedSpells = remember(allSpells, character.preparedSpellIds) {
-        allSpells.filter { it.id in character.preparedSpellIds }
+    val alwaysPreparedMap = remember(character.level, character.oath, allSpells) {
+        com.paladin.app.engine.CharacterStatsEngine.getAlwaysPreparedSpells(character.level, character.oath, allSpells)
+    }
+    val preparedSpells = remember(allSpells, character.preparedSpellIds, alwaysPreparedMap) {
+        allSpells.filter { it.id in character.preparedSpellIds || it.id in alwaysPreparedMap }
     }
     val chaMod = stats.modifiers[Ability.CHARISMA] ?: 0
 
@@ -99,7 +94,30 @@ fun CombatDashboardScreen(
             character = character,
             stats = stats,
             onOpenOverrides = { showDmOverrideDialog = true },
-            onOpenFeats = { showFeatsDialog = true },
+            onOpenFeats = {
+                val featLimit = com.paladin.app.model.FeatCatalog.getStandardFeatLimit(character.level, character.species)
+                val props = buildList {
+                    add("Talente (Feats)" to "${character.feats.size}/$featLimit")
+                    add("Kampfstil" to (character.fightingStyle ?: "Keiner gewählt"))
+                    add("Eigene Fähigkeiten" to if (character.customFeatures.isEmpty()) "Keine" else "${character.customFeatures.size}")
+                }
+                val benefits = buildList {
+                    character.feats.forEach { add("Talent: $it") }
+                    character.fightingStyle?.takeIf { it.isNotBlank() }?.let { add("Kampfstil: $it") }
+                    character.customFeatures.forEach { add("Eigene Fähigkeit: $it") }
+                }
+                viewModel.showDetail(
+                    DetailItem.FeatureInfo(
+                        title = "Talente, Kampfstil & Fähigkeiten",
+                        subtitle = "Übersicht (Bearbeiten im Settings-Tab)",
+                        badge = "${character.feats.size}/$featLimit Feats",
+                        icon = "✨",
+                        description = "Dies ist eine schreibgeschützte Übersicht für den Spielbetrieb. Basisattribute, Fertigkeiten, Talente, Kampfstil und eigene Fähigkeiten kannst du im Tab 'Stufe & DM' anpassen.",
+                        keyProperties = props,
+                        mechanicalBenefits = benefits
+                    )
+                )
+            },
             onModifyInspiration = { delta -> viewModel.modifyHeroicInspiration(delta) },
             onShowInspirationDetail = {
                 viewModel.showDetail(
@@ -284,15 +302,15 @@ fun CombatDashboardScreen(
             maxPrepared = stats.maxPreparedSpells,
             activeBuffIds = character.activeBuffIds,
             chaMod = chaMod,
+            alwaysPreparedIds = alwaysPreparedMap.keys,
             onUseSlot = { viewModel.useSpellSlot(it) },
             onRestoreSlot = { viewModel.restoreSpellSlot(it) },
             onOpenSelectDialog = { showPreparedSpellsDialog = true },
-            onToggleBuff = { buffId, isConcentration, consumeSlot ->
-                val slotToConsume = if (consumeSlot) 1 else null
+            onToggleBuff = { buffId, isConcentration, slotToConsume ->
                 viewModel.toggleBuff(buffId, isConcentration, slotToConsume)
             },
-            onCastInstant = { spellId ->
-                viewModel.castInstantSpell(spellId, 1)
+            onCastInstant = { spellId, slotLevel ->
+                viewModel.castInstantSpell(spellId, slotLevel)
             },
             onShowDetail = { viewModel.showDetail(it) }
         )
@@ -366,16 +384,7 @@ fun CombatDashboardScreen(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Edit Base Scores Button
-                OutlinedButton(
-                    onClick = { showEditAbilitiesDialog = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp)
-                ) {
-                    Text("✏️ Basiswerte", fontSize = 11.sp)
-                }
-
-                // Expand/Collapse Skills Button
+                // Expand/Collapse Skills Button (read-only im Kampf-Screen)
                 FilledTonalButton(
                     onClick = { isSkillsExpanded = !isSkillsExpanded },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -485,11 +494,12 @@ fun CombatDashboardScreen(
             }
         }
 
-        // Expanded Skills & Checks breakdown
+        // Expanded Skills & Checks breakdown (read-only im Spielbetrieb; Bearbeiten im Settings-Tab)
         SkillsSection(
             isExpanded = isSkillsExpanded,
             skillModifiers = stats.skillModifiers,
-            proficientSkills = character.proficientSkills
+            proficientSkills = character.proficientSkills,
+            expertiseSkills = character.expertiseSkills
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -553,45 +563,13 @@ fun CombatDashboardScreen(
         )
     }
 
-    if (showFeatsDialog) {
-        FeatsDialog(
-            characterLevel = character.level,
-            currentFeats = character.feats,
-            onDismiss = { showFeatsDialog = false },
-            onSave = { updatedFeats ->
-                viewModel.updateFeats(updatedFeats)
-                showFeatsDialog = false
-            },
-            onShowDetail = { viewModel.showDetail(it) },
-            onOpenOnlineSearch = { showFeatsOnlineSearch = true }
-        )
-    }
-
-    if (showFeatsOnlineSearch) {
-        OnlineSearchDialog(
-            viewModel = viewModel,
-            initialCategory = OnlineSearchCategory.FEATS,
-            onDismiss = { showFeatsOnlineSearch = false }
-        )
-    }
-
-    if (showEditAbilitiesDialog) {
-        EditBaseAbilitiesDialog(
-            currentScores = character.baseAbilityScores,
-            onDismiss = { showEditAbilitiesDialog = false },
-            onSave = { updatedScores ->
-                viewModel.updateBaseAbilityScores(updatedScores)
-                showEditAbilitiesDialog = false
-            }
-        )
-    }
-
     if (showPreparedSpellsDialog) {
         PreparedSpellsDialog(
             allSpells = allSpells,
             currentPreparedIds = character.preparedSpellIds,
             maxPreparedAllowed = stats.maxPreparedSpells,
             characterLevel = character.level,
+            alwaysPreparedSpells = alwaysPreparedMap,
             onDismiss = { showPreparedSpellsDialog = false },
             onSave = { updatedPreparedIds ->
                 viewModel.setPreparedSpells(updatedPreparedIds)

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.paladin.app.data.online.OnlineSearchCategory
+import com.paladin.app.engine.CharacterStatsEngine
 import com.paladin.app.model.DetailItem
 import com.paladin.app.model.Spell
 import com.paladin.app.model.SpellSchool
@@ -90,12 +92,17 @@ fun SpellbookScreen(
         srdSpells + character.customSpells
     }
 
-    val filteredSpells = allSpells.filter { spell ->
-        (selectedLevelFilter == null || spell.level == selectedLevelFilter) &&
-                (!onlyPreparedFilter || spell.id in character.preparedSpellIds)
+    val alwaysPreparedMap = remember(character.level, character.oath, allSpells) {
+        CharacterStatsEngine.getAlwaysPreparedSpells(character.level, character.oath, allSpells)
     }
 
-    val preparedCount = character.preparedSpellIds.size
+    val filteredSpells = allSpells.filter { spell ->
+        val isPreparedOrFixed = spell.id in character.preparedSpellIds || spell.id in alwaysPreparedMap
+        (selectedLevelFilter == null || spell.level == selectedLevelFilter) &&
+                (!onlyPreparedFilter || isPreparedOrFixed)
+    }
+
+    val selectablePreparedCount = character.preparedSpellIds.count { it !in alwaysPreparedMap }
     val maxPrepared = stats.maxPreparedSpells
 
     Column(
@@ -116,12 +123,13 @@ fun SpellbookScreen(
                     fontWeight = FontWeight.Bold,
                     color = PaladinGold
                 )
+                val fixedSuffix = if (alwaysPreparedMap.isNotEmpty()) " (+${alwaysPreparedMap.size} fest)" else ""
                 Text(
-                    text = "Vorbereitet: $preparedCount / $maxPrepared Zauber",
+                    text = "Vorbereitet: $selectablePreparedCount / $maxPrepared Zauber$fixedSuffix",
                     fontSize = 12.sp,
                     color = when {
-                        preparedCount > maxPrepared -> HealthRed
-                        preparedCount == maxPrepared -> ProficiencyGreen
+                        selectablePreparedCount > maxPrepared -> HealthRed
+                        selectablePreparedCount == maxPrepared -> ProficiencyGreen
                         else -> TextSecondary
                     },
                     fontWeight = FontWeight.Bold
@@ -218,14 +226,18 @@ fun SpellbookScreen(
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             items(filteredSpells, key = { it.id }) { spell ->
-                val isPrepared = spell.id in character.preparedSpellIds
+                val alwaysPreparedSource = alwaysPreparedMap[spell.id]
+                val isAlwaysPrepared = alwaysPreparedSource != null
+                val isPrepared = isAlwaysPrepared || spell.id in character.preparedSpellIds
                 val isCustom = character.customSpells.any { it.id == spell.id }
                 SpellCard(
                     spell = spell,
                     isPrepared = isPrepared,
+                    isAlwaysPrepared = isAlwaysPrepared,
+                    alwaysPreparedSource = alwaysPreparedSource,
                     isCustom = isCustom,
-                    onTogglePrepared = { viewModel.togglePrepareSpell(spell.id) },
-                    onDelete = if (isCustom) { { viewModel.removeCustomSpell(spell.id) } } else null,
+                    onTogglePrepared = { if (!isAlwaysPrepared) viewModel.togglePrepareSpell(spell.id) },
+                    onDelete = if (isCustom && !isAlwaysPrepared) { { viewModel.removeCustomSpell(spell.id) } } else null,
                     onShowDetail = { viewModel.showDetail(DetailItem.SpellInfo(spell)) }
                 )
             }
@@ -256,6 +268,8 @@ fun SpellbookScreen(
 fun SpellCard(
     spell: Spell,
     isPrepared: Boolean,
+    isAlwaysPrepared: Boolean = false,
+    alwaysPreparedSource: String? = null,
     isCustom: Boolean = false,
     onTogglePrepared: () -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -271,13 +285,17 @@ fun SpellCard(
                 onLongClick = onShowDetail
             ),
         colors = CardDefaults.cardColors(
-            containerColor = if (isPrepared) SurfaceCardHighlight else SurfaceCard
+            containerColor = when {
+                isAlwaysPrepared -> PaladinGold.copy(alpha = 0.08f)
+                isPrepared -> SurfaceCardHighlight
+                else -> SurfaceCard
+            }
         ),
         shape = RoundedCornerShape(12.dp),
-        border = if (isPrepared) {
-            androidx.compose.foundation.BorderStroke(1.dp, SpellSlotPurple.copy(alpha = 0.6f))
-        } else {
-            androidx.compose.foundation.BorderStroke(1.dp, BorderDark.copy(alpha = 0.6f))
+        border = when {
+            isAlwaysPrepared -> androidx.compose.foundation.BorderStroke(1.dp, PaladinGold.copy(alpha = 0.45f))
+            isPrepared -> androidx.compose.foundation.BorderStroke(1.dp, SpellSlotPurple.copy(alpha = 0.6f))
+            else -> androidx.compose.foundation.BorderStroke(1.dp, BorderDark.copy(alpha = 0.6f))
         }
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -291,13 +309,45 @@ fun SpellCard(
                         text = spell.name,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isPrepared) SpellSlotPurple else TextPrimary
+                        color = when {
+                            isAlwaysPrepared -> PaladinGold
+                            isPrepared -> SpellSlotPurple
+                            else -> TextPrimary
+                        }
                     )
                     Text(
                         text = "Grad ${spell.level} • ${spell.school.displayName} • ${spell.castingTime}",
                         fontSize = 11.sp,
                         color = TextSecondary
                     )
+                    if (isAlwaysPrepared) {
+                        Spacer(modifier = Modifier.padding(top = 2.dp))
+                        val badgeLabel = buildString {
+                            append("Immer vorbereitet")
+                            if (!alwaysPreparedSource.isNullOrBlank()) {
+                                append(" • ")
+                                append(alwaysPreparedSource)
+                            }
+                            append(" • fest")
+                        }
+                        Surface(
+                            color = PaladinGold.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.5.dp,
+                                PaladinGold.copy(alpha = 0.4f)
+                            ),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = PaladinGold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -318,19 +368,38 @@ fun SpellCard(
                         }
                     }
 
-                    // Prepare Button
-                    IconButton(
-                        onClick = onTogglePrepared,
-                        modifier = Modifier.background(
-                            if (isPrepared) SpellSlotPurple else SurfaceCardHighlight,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Vorbereiten",
-                            tint = if (isPrepared) DarkNavyBackground else TextSecondary
-                        )
+                    // Prepare Button or Locked Indicator for Always Prepared Spells
+                    if (isAlwaysPrepared) {
+                        Surface(
+                            color = PaladinGold.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                PaladinGold.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Immer vorbereitet (nicht austauschbar)",
+                                tint = PaladinGold,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onTogglePrepared,
+                            modifier = Modifier.background(
+                                if (isPrepared) SpellSlotPurple else SurfaceCardHighlight,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Vorbereiten",
+                                tint = if (isPrepared) DarkNavyBackground else TextSecondary
+                            )
+                        }
                     }
                 }
             }

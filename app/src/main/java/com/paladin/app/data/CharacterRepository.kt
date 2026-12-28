@@ -61,7 +61,7 @@ class CharacterRepository(private val context: Context) {
         try {
             if (characterFile.exists()) {
                 val jsonStr = characterFile.readText()
-                val loaded = json.decodeFromString<CharacterSheet>(jsonStr)
+                val loaded = json.decodeFromString<CharacterSheet>(jsonStr).migrateLegacyFields()
                 _character.value = loaded
             }
         } catch (e: Exception) {
@@ -95,7 +95,7 @@ class CharacterRepository(private val context: Context) {
      */
     fun importCharacterFromJson(jsonContent: String): Result<CharacterSheet> {
         return runCatching {
-            val imported = json.decodeFromString<CharacterSheet>(jsonContent)
+            val imported = json.decodeFromString<CharacterSheet>(jsonContent).migrateLegacyFields()
             updateCharacter(imported)
             imported
         }
@@ -119,7 +119,7 @@ class CharacterRepository(private val context: Context) {
      * Importiert ein .paladin / .zip Archiv, entpackt Bilder und stellt den Charakter wieder her.
      */
     fun importArchiveBackup(inputStream: java.io.InputStream): Result<CharacterSheet> {
-        return CharacterBackupManager.importBackupArchive(context, inputStream).onSuccess { restored ->
+        return CharacterBackupManager.importBackupArchive(context, inputStream).map { it.migrateLegacyFields() }.onSuccess { restored ->
             updateCharacter(restored)
         }
     }
@@ -182,7 +182,7 @@ class CharacterRepository(private val context: Context) {
             tempHp = 0,
             proficientSkills = setOf(Skill.ATHLETICS, Skill.RELIGION),
             masteredWeaponNames = listOf("Longsword", "Halberd"),
-            preparedSpellIds = setOf("srd_bless", "srd_cure_wounds", "srd_paladins_smite", "srd_shield_of_faith"),
+            preparedSpellIds = setOf("srd_bless", "srd_cure_wounds"), // D&D 2024: 2 vorbereitete Zauber auf Stufe 1
             inventory = listOf(longsword, chainMail, shield),
             goldPieces = 25.0
         )

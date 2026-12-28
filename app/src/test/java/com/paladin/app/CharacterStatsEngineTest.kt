@@ -43,7 +43,7 @@ class CharacterStatsEngineTest {
         assertEquals("Channel Divinity at Lvl 1 should be 0", 0, stats.maxChannelDivinity)
         assertEquals("2024 Paladin has 2 spell slots at Level 1", 1, stats.spellSlots.size)
         assertEquals("Level 1 spell slots count is 2", 2, stats.spellSlots[0].maxSlots)
-        assertEquals("Max prepared spells at Level 1 is 4", 4, stats.maxPreparedSpells)
+        assertEquals("Max prepared spells at Level 1 is 2 (D&D 2024 Paladin)", 2, stats.maxPreparedSpells)
         assertEquals("Spell Save DC is 8 + 2 + 3 = 13", 13, stats.spellSaveDc)
         assertEquals("Spell Attack Bonus is 2 + 3 = 5", 5, stats.spellAttackBonus)
     }
@@ -618,6 +618,113 @@ class CharacterStatsEngineTest {
             "https://api.iconify.design/game-icons/broadsword.svg?color=%23D4AF37",
             com.paladin.app.data.online.IconifyGameIconsRepository.getSvgPreviewUrl("game-icons:broadsword")
         )
+    }
+
+    @Test
+    fun testLegacyCharacterMigrationSeparatesFeatsStyleAndCustomFeatures() {
+        val legacy = CharacterSheet(
+            level = 4,
+            fightingStyle = null,
+            feats = listOf(
+                "Alert (Wachsam)",
+                "Dueling (Duellieren)",
+                "War Caster (Kriegsmagier)",
+                "Segen der Mondgöttin"
+            ),
+            customFeatures = emptyList()
+        )
+
+        val migrated = legacy.migrateLegacyFields()
+
+        assertEquals("Dueling", migrated.fightingStyle)
+        assertEquals(listOf("Alert (Wachsam)", "War Caster (Kriegsmagier)"), migrated.feats)
+        assertEquals(listOf("Segen der Mondgöttin"), migrated.customFeatures)
+
+        // Idempotenz prüfen: erneutes Ausführen verändert nichts mehr
+        assertEquals(migrated, migrated.migrateLegacyFields())
+    }
+
+    @Test
+    fun testDnd2024LimitsForFeatsAndPreparedSpells() {
+        // Feats-Limit nach Trennung (Kampfstil & Eid zählen nicht mehr mit)
+        assertEquals(2, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(1, Species.HUMAN))
+        assertEquals(2, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(2, Species.HUMAN))
+        assertEquals(2, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(3, Species.HUMAN))
+        assertEquals(3, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(4, Species.HUMAN))
+        assertEquals(4, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(8, Species.HUMAN))
+        assertEquals(7, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(19, Species.HUMAN))
+
+        // Nicht-Menschen erhalten 1 Origin Feat weniger
+        assertEquals(1, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(1, Species.DWARF))
+        assertEquals(2, com.paladin.app.model.FeatCatalog.getStandardFeatLimit(4, Species.DWARF))
+
+        // Offizielle D&D 2024 Paladin Prepared-Spells-Tabelle
+        assertEquals(2, CharacterStatsEngine.getPreparedSpellsForLevel(1))
+        assertEquals(3, CharacterStatsEngine.getPreparedSpellsForLevel(2))
+        assertEquals(4, CharacterStatsEngine.getPreparedSpellsForLevel(3))
+        assertEquals(5, CharacterStatsEngine.getPreparedSpellsForLevel(4))
+        assertEquals(6, CharacterStatsEngine.getPreparedSpellsForLevel(5))
+        assertEquals(6, CharacterStatsEngine.getPreparedSpellsForLevel(6))
+        assertEquals(7, CharacterStatsEngine.getPreparedSpellsForLevel(7))
+        assertEquals(9, CharacterStatsEngine.getPreparedSpellsForLevel(9))
+        assertEquals(15, CharacterStatsEngine.getPreparedSpellsForLevel(20))
+    }
+
+    @Test
+    fun testSkillExpertiseDoubleProficiencyAndPassivePerception() {
+        val character = CharacterSheet(
+            level = 5, // PB = +3
+            baseAbilityScores = AbilityScores(wisdom = 14, charisma = 16), // WIS +2, CHA +3
+            proficientSkills = setOf(Skill.PERCEPTION, Skill.PERSUASION),
+            expertiseSkills = setOf(Skill.PERCEPTION)
+        )
+
+        val stats = CharacterStatsEngine.calculate(character)
+
+        // Perception: +2 (WIS) + 2*3 (Expertise) = +8
+        assertEquals(8, stats.skillModifiers[Skill.PERCEPTION])
+        // Passive Perception: 10 + 8 = 18
+        assertEquals(18, stats.passivePerception)
+        // Persuasion (nur geübt): +3 (CHA) + 3 (PB) = +6
+        assertEquals(6, stats.skillModifiers[Skill.PERSUASION])
+    }
+
+    @Test
+    fun testItemSavingThrowBonusAppliesWhenEquippedAndAttuned() {
+        val ringOfProtection = Item(
+            id = "ring_prot",
+            name = "Ring of Protection",
+            type = ItemType.MAGIC_ITEM,
+            requiresAttunement = true,
+            isEquipped = true,
+            isAttuned = true,
+            effects = listOf(ItemEffect.AcBonus(1), ItemEffect.SavingThrowBonus(1))
+        )
+        val character = CharacterSheet(
+            level = 1, // PB +2
+            baseAbilityScores = AbilityScores(strength = 10, wisdom = 10),
+            inventory = listOf(ringOfProtection)
+        )
+        val stats = CharacterStatsEngine.calculate(character)
+        // STR Save: 0 (mod) + 0 (no prof) + 1 (Ring) = 1
+        assertEquals(1, stats.savingThrows[Ability.STRENGTH])
+        // WIS Save: 0 (mod) + 2 (PB) + 1 (Ring) = 3
+        assertEquals(3, stats.savingThrows[Ability.WISDOM])
+    }
+
+    @Test
+    fun testFeatCategoryCountingAndLimits() {
+        assertEquals(2, com.paladin.app.model.FeatCatalog.getOriginFeatBudget(Species.HUMAN))
+        assertEquals(1, com.paladin.app.model.FeatCatalog.getOriginFeatBudget(Species.DWARF))
+        assertEquals(0, com.paladin.app.model.FeatCatalog.getGeneralFeatMax(3))
+        assertEquals(1, com.paladin.app.model.FeatCatalog.getGeneralFeatMax(4))
+        assertEquals(2, com.paladin.app.model.FeatCatalog.getGeneralFeatMax(8))
+
+        val (origin, general) = com.paladin.app.model.FeatCatalog.countFeatsByCategory(
+            listOf("Alert (Wachsam)", "Savage Attacker (Brutaler Angreifer)", "Skill Expert (Fertigkeitsexperte • TCoE)")
+        )
+        assertEquals(2, origin)
+        assertEquals(1, general)
     }
 }
 

@@ -15,6 +15,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,35 +44,44 @@ import com.paladin.app.ui.theme.TextSecondary
 fun FeatSelectionSection(
     selectedLevel: Int,
     selectedFeats: Set<String>,
+    selectedFightingStyle: String?,
+    customFeatures: List<String>,
     featLimit: Int,
     isFeatOverrun: Boolean,
     onFeatsChanged: (Set<String>) -> Unit,
+    onFightingStyleChanged: (String?) -> Unit,
+    onCustomFeaturesChanged: (List<String>) -> Unit,
     onShowDetail: (DetailItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    originBudget: Int = 2,
+    generalMax: Int = FeatCatalog.getGeneralFeatMax(selectedLevel)
 ) {
-    var customFeatInput by remember { mutableStateOf("") }
+    var customFeatureInput by remember { mutableStateOf("") }
+    val (originCount, generalCount) = remember(selectedFeats) { FeatCatalog.countFeatsByCategory(selectedFeats) }
+    val isGeneralOverLimit = generalCount > generalMax
+    val hasSoftWarning = isFeatOverrun || isGeneralOverLimit
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HorizontalDivider(color = BorderDark)
         Text(
-            text = "✨ Talente & Kampfstile (Feats):",
+            text = "✨ Talente, Kampfstil & Fähigkeiten:",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = PaladinGold
         )
 
-        // Feats Budget Box
+        // Feats Budget Box (Soft-Check getrennt nach Origin & General)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(
-                    if (isFeatOverrun) HealthRed.copy(alpha = 0.15f)
+                    if (hasSoftWarning) HealthRed.copy(alpha = 0.15f)
                     else PaladinGold.copy(alpha = 0.12f)
                 )
                 .border(
                     width = 1.dp,
-                    color = if (isFeatOverrun) HealthRed else PaladinGold.copy(alpha = 0.5f),
+                    color = if (hasSoftWarning) HealthRed else PaladinGold.copy(alpha = 0.5f),
                     shape = RoundedCornerShape(10.dp)
                 )
                 .padding(10.dp)
@@ -82,92 +93,120 @@ fun FeatSelectionSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isFeatOverrun) "⚠️ Feat-Limit überschritten" else "Aktive Talente:",
+                        text = if (hasSoftWarning) "⚠️ Talent-Limit überschritten" else "Aktive Talente (Soft-Check):",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isFeatOverrun) HealthRed else PaladinGold
+                        color = if (hasSoftWarning) HealthRed else PaladinGold
                     )
                     Text(
-                        text = "${selectedFeats.size} / $featLimit gewählt",
+                        text = "${selectedFeats.size} / $featLimit gesamt",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isFeatOverrun) HealthRed else ProficiencyGreen
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Herkunft: $originCount (Start: $originBudget)",
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = "Allgemein: $generalCount / $generalMax",
+                        fontSize = 11.sp,
+                        fontWeight = if (isGeneralOverLimit) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isGeneralOverLimit) HealthRed else ProficiencyGreen
+                    )
+                }
                 Text(
-                    text = if (isFeatOverrun)
-                        "Du hast ${selectedFeats.size} Talente gewählt (Regelstandard für Stufe $selectedLevel: $featLimit). Überschreitungen sind erlaubt!"
-                    else
-                        "Wähle Herkunftstalente, Kampfstile (z. B. Defense, Dueling) und Hausregeln.",
-                    fontSize = 11.sp,
-                    color = if (isFeatOverrun) HealthRed.copy(alpha = 0.9f) else TextSecondary
+                    text = when {
+                        isGeneralOverLimit -> "Zu viele Allgemeine Talente für Stufe $selectedLevel (max. $generalMax). Stattdessen darf auch ein Herkunftstalent gewählt werden."
+                        isFeatOverrun -> "Mehr Talente gewählt als Standard (+${selectedFeats.size - featLimit}). Kampfstil & eigene Fähigkeiten zählen nicht mit."
+                        else -> "D&D 2024: Statt eines Allgemeinen Talents darf auch ein weiteres Herkunftstalent gewählt werden."
+                    },
+                    fontSize = 10.5.sp,
+                    color = if (hasSoftWarning) HealthRed.copy(alpha = 0.9f) else TextSecondary
                 )
             }
         }
 
-        // Checkboxes for Fighting Styles
-        Text("Kampfstile (Stufe 2+):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        FeatCatalog.allFeats
-            .filter { it.category == FeatCategory.FIGHTING_STYLE }
-            .forEach { feat ->
-                val isChecked = selectedFeats.any { it.equals(feat.name, ignoreCase = true) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            onClick = {
-                                val updated = if (isChecked) {
-                                    selectedFeats.filterNot { it.equals(feat.name, ignoreCase = true) }.toSet()
-                                } else {
-                                    selectedFeats + feat.name
-                                }
-                                onFeatsChanged(updated)
-                            },
-                            onLongClick = { onShowDetail(DetailItem.FeatInfo(feat)) }
+        // Fighting Style (genau 1 ab Stufe 2, RadioButtons)
+        if (selectedLevel >= 2) {
+            Text("Kampfstil (genau 1 ab Stufe 2):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(onClick = { onFightingStyleChanged(null) })
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(
+                    selected = selectedFightingStyle.isNullOrBlank(),
+                    onClick = { onFightingStyleChanged(null) },
+                    colors = RadioButtonDefaults.colors(selectedColor = PaladinGold)
+                )
+                Text(
+                    text = "Kein Kampfstil",
+                    fontSize = 13.sp,
+                    fontWeight = if (selectedFightingStyle.isNullOrBlank()) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selectedFightingStyle.isNullOrBlank()) PaladinGold else TextSecondary,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
+            FeatCatalog.allFeats
+                .filter { it.category == FeatCategory.FIGHTING_STYLE }
+                .forEach { feat ->
+                    val styleKey = feat.name.substringBefore(" (")
+                    val isSelected = selectedFightingStyle.equals(styleKey, ignoreCase = true) ||
+                        selectedFightingStyle.equals(feat.name, ignoreCase = true)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { onFightingStyleChanged(styleKey) },
+                                onLongClick = { onShowDetail(DetailItem.FeatInfo(feat)) }
+                            )
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { onFightingStyleChanged(styleKey) },
+                            colors = RadioButtonDefaults.colors(selectedColor = PaladinGold)
                         )
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = isChecked,
-                        onCheckedChange = {
-                            val updated = if (isChecked) {
-                                selectedFeats.filterNot { f -> f.equals(feat.name, ignoreCase = true) }.toSet()
-                            } else {
-                                selectedFeats + feat.name
-                            }
-                            onFeatsChanged(updated)
+                        Column(modifier = Modifier.padding(start = 4.dp)) {
+                            Text(
+                                text = feat.name,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) PaladinGold else TextPrimary
+                            )
+                            Text(
+                                text = feat.mechanicalBenefit,
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
                         }
-                    )
-                    Column(modifier = Modifier.padding(start = 4.dp)) {
-                        Text(
-                            text = feat.name,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isChecked) PaladinGold else TextPrimary
-                        )
-                        Text(
-                            text = feat.mechanicalBenefit,
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
                     }
                 }
-            }
+        }
 
         // Origin Feats
-        Text("Herkunftstalente (Stufe 1):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text("Herkunftstalente (Origin Feats, Stufe 1):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         FeatCatalog.allFeats
             .filter { it.category == FeatCategory.ORIGIN }
             .forEach { feat ->
-                val isChecked = selectedFeats.any { it.equals(feat.name, ignoreCase = true) }
+                val isChecked = selectedFeats.any { it.equals(feat.name, ignoreCase = true) || it.equals(feat.id, ignoreCase = true) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(
                             onClick = {
                                 val updated = if (isChecked) {
-                                    selectedFeats.filterNot { it.equals(feat.name, ignoreCase = true) }.toSet()
+                                    selectedFeats.filterNot { it.equals(feat.name, ignoreCase = true) || it.equals(feat.id, ignoreCase = true) }.toSet()
                                 } else {
                                     selectedFeats + feat.name
                                 }
@@ -182,7 +221,7 @@ fun FeatSelectionSection(
                         checked = isChecked,
                         onCheckedChange = {
                             val updated = if (isChecked) {
-                                selectedFeats.filterNot { f -> f.equals(feat.name, ignoreCase = true) }.toSet()
+                                selectedFeats.filterNot { f -> f.equals(feat.name, ignoreCase = true) || f.equals(feat.id, ignoreCase = true) }.toSet()
                             } else {
                                 selectedFeats + feat.name
                             }
@@ -207,77 +246,99 @@ fun FeatSelectionSection(
 
         // General Feats (Stufe 4+)
         if (selectedLevel >= 4) {
-            Text("Allgemeine Talente (Stufe 4+):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text("Allgemeine Talente (General Feats, Stufe 4+):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             FeatCatalog.allFeats
                 .filter { it.category == FeatCategory.GENERAL }
                 .forEach { feat ->
-                    val isChecked = selectedFeats.any { it.equals(feat.name, ignoreCase = true) || it.contains(feat.id, ignoreCase = true) }
+                    val baseName = feat.name.substringBefore(" (")
+                    val isChecked = selectedFeats.any {
+                        it.equals(feat.name, ignoreCase = true) ||
+                            it.equals(feat.id, ignoreCase = true) ||
+                            it.substringBefore(" (").equals(baseName, ignoreCase = true)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .combinedClickable(
-                            onClick = {
+                                onClick = {
+                                    val updated = if (isChecked) {
+                                        selectedFeats.filterNot {
+                                            it.equals(feat.name, ignoreCase = true) ||
+                                                it.equals(feat.id, ignoreCase = true) ||
+                                                it.substringBefore(" (").equals(baseName, ignoreCase = true)
+                                        }.toSet()
+                                    } else {
+                                        selectedFeats + feat.name
+                                    }
+                                    onFeatsChanged(updated)
+                                },
+                                onLongClick = { onShowDetail(DetailItem.FeatInfo(feat)) }
+                            )
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = {
                                 val updated = if (isChecked) {
-                                    selectedFeats.filterNot { it.equals(feat.name, ignoreCase = true) || it.contains(feat.id, ignoreCase = true) }.toSet()
+                                    selectedFeats.filterNot { f ->
+                                        f.equals(feat.name, ignoreCase = true) ||
+                                            f.equals(feat.id, ignoreCase = true) ||
+                                            f.substringBefore(" (").equals(baseName, ignoreCase = true)
+                                    }.toSet()
                                 } else {
                                     selectedFeats + feat.name
                                 }
                                 onFeatsChanged(updated)
-                            },
-                            onLongClick = { onShowDetail(DetailItem.FeatInfo(feat)) }
-                        )
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = isChecked,
-                        onCheckedChange = {
-                            val updated = if (isChecked) {
-                                selectedFeats.filterNot { f -> f.equals(feat.name, ignoreCase = true) || f.contains(feat.id, ignoreCase = true) }.toSet()
-                            } else {
-                                selectedFeats + feat.name
                             }
-                            onFeatsChanged(updated)
+                        )
+                        Column(modifier = Modifier.padding(start = 4.dp)) {
+                            Text(
+                                text = feat.name,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isChecked) PaladinGold else TextPrimary
+                            )
+                            Text(
+                                text = feat.mechanicalBenefit,
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
                         }
-                    )
-                    Column(modifier = Modifier.padding(start = 4.dp)) {
-                        Text(
-                            text = feat.name,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isChecked) PaladinGold else TextPrimary
-                        )
-                        Text(
-                            text = feat.mechanicalBenefit,
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
                     }
+                }
+        }
+
+        // Custom Features Input (separates Feld, kein Feat-Limit!)
+        Text("Eigene Fähigkeiten & Hausregeln (kein Feat-Limit):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        if (customFeatures.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                customFeatures.forEach { entry ->
+                    Text(text = "• $entry", fontSize = 11.sp, color = TextSecondary)
                 }
             }
         }
-
-        // Custom Feat Input
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedTextField(
-                value = customFeatInput,
-                onValueChange = { customFeatInput = it },
-                label = { Text("Eigenes Talent / Fähigkeit hinzufügen") },
+                value = customFeatureInput,
+                onValueChange = { customFeatureInput = it },
+                label = { Text("Eigene Fähigkeit hinzufügen") },
                 modifier = Modifier.weight(1f),
                 singleLine = true
             )
             FilledTonalButton(
                 onClick = {
-                    if (customFeatInput.isNotBlank()) {
-                        onFeatsChanged(selectedFeats + customFeatInput.trim())
-                        customFeatInput = ""
+                    val trimmed = customFeatureInput.trim()
+                    if (trimmed.isNotBlank() && customFeatures.none { it.equals(trimmed, ignoreCase = true) }) {
+                        onCustomFeaturesChanged(customFeatures + trimmed)
+                        customFeatureInput = ""
                     }
                 },
-                enabled = customFeatInput.isNotBlank()
+                enabled = customFeatureInput.isNotBlank()
             ) {
                 Text("Add")
             }

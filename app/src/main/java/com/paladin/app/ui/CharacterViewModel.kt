@@ -229,12 +229,21 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
     }
 
     fun togglePrepareSpell(spellId: String) {
+        val allSpells = srdSpells.value + character.value.customSpells
+        val alwaysPrepared = CharacterStatsEngine.getAlwaysPreparedSpells(
+            level = character.value.level,
+            oath = character.value.oath,
+            allSpells = allSpells
+        )
+        if (spellId in alwaysPrepared) return
+
         val currentPrepared = character.value.preparedSpellIds.toMutableSet()
         if (spellId in currentPrepared) {
             currentPrepared.remove(spellId)
         } else {
+            val selectableCount = currentPrepared.count { it !in alwaysPrepared }
             val maxAllowed = calculatedStats.value.maxPreparedSpells
-            if (currentPrepared.size < maxAllowed) {
+            if (selectableCount < maxAllowed) {
                 currentPrepared.add(spellId)
             }
         }
@@ -325,13 +334,15 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         newOath: String? = null,
         newFightingStyle: String? = null,
         newFeats: List<String>? = null,
-        newAbilityScores: AbilityScores? = null
+        newAbilityScores: AbilityScores? = null,
+        newCustomFeatures: List<String>? = null
     ) {
         val oldLevel = character.value.level
         val levelDiff = (newLevel - oldLevel).coerceAtLeast(0)
         val updatedOath = if (newLevel >= 3) (newOath ?: character.value.oath) else character.value.oath
         val updatedFightingStyle = if (newLevel >= 2) (newFightingStyle ?: character.value.fightingStyle) else character.value.fightingStyle
         val updatedFeats = newFeats ?: character.value.feats
+        val updatedCustomFeatures = newCustomFeatures ?: character.value.customFeatures
         val updatedAbilities = newAbilityScores ?: character.value.baseAbilityScores
 
         val conMod = Ability.calculateModifier(updatedAbilities.constitution)
@@ -371,6 +382,7 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
             oath = updatedOath,
             fightingStyle = updatedFightingStyle,
             feats = updatedFeats,
+            customFeatures = updatedCustomFeatures,
             baseAbilityScores = updatedAbilities,
             maxHpManualAdjustment = newAdjustment,
             currentHp = updatedCurrentHp
@@ -504,6 +516,40 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         repository.updateCharacter(character.value.copy(feats = feats))
     }
 
+    /**
+     * Schaltet eine Fertigkeit zyklisch um: Ungeübt -> Geübt (+PB) -> Expertise (+2xPB) -> Ungeübt.
+     * Praktisch für Talente wie "Skill Expert" (+1 Proficiency & +1 Expertise).
+     */
+    fun cycleSkillTraining(skill: Skill) {
+        val currentProf = character.value.proficientSkills
+        val currentExp = character.value.expertiseSkills
+        val (newProf, newExp) = when {
+            skill in currentExp -> (currentProf - skill) to (currentExp - skill)
+            skill in currentProf -> currentProf to (currentExp + skill)
+            else -> (currentProf + skill) to currentExp
+        }
+        repository.updateCharacter(
+            character.value.copy(
+                proficientSkills = newProf,
+                expertiseSkills = newExp
+            )
+        )
+    }
+
+    fun updateFeatsAndFeatures(
+        feats: List<String>,
+        fightingStyle: String?,
+        customFeatures: List<String>
+    ) {
+        repository.updateCharacter(
+            character.value.copy(
+                feats = feats,
+                fightingStyle = fightingStyle,
+                customFeatures = customFeatures
+            )
+        )
+    }
+
     fun updateBaseAbilityScores(scores: AbilityScores) {
         repository.updateCharacter(character.value.copy(baseAbilityScores = scores))
     }
@@ -587,7 +633,11 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         weaponMasteries: List<String>,
         manualHp: Int? = null,
         species: Species = Species.HUMAN,
-        initialFeats: List<String> = listOf("Alert (Wachsam)", "Savage Attacker (Brutaler Angreifer)", "Dueling (Duellieren)")
+        initialFeats: List<String> = if (species == Species.HUMAN) {
+            listOf("Alert (Wachsam)", "Savage Attacker (Brutaler Angreifer)")
+        } else {
+            listOf("Alert (Wachsam)")
+        }
     ) {
         val conMod = Ability.calculateModifier(abilityScores.constitution)
         val maxHp = (manualHp ?: (10 + conMod)).coerceAtLeast(1)
@@ -604,10 +654,12 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
             layOnHandsUsed = 0,
             channelDivinityUsed = 0,
             proficientSkills = skills,
+            expertiseSkills = emptySet(),
             masteredWeaponNames = weaponMasteries,
             feats = initialFeats,
-            fightingStyle = initialFeats.firstOrNull { it.contains("Dueling", ignoreCase = true) || it.contains("Defense", ignoreCase = true) },
-            preparedSpellIds = setOf("srd_bless", "srd_cure_wounds", "srd_paladins_smite", "srd_shield_of_faith"),
+            customFeatures = emptyList(),
+            fightingStyle = null, // Kampfstil wird ab Stufe 2 gewählt
+            preparedSpellIds = setOf("srd_bless", "srd_cure_wounds"), // D&D 2024: 2 vorbereitete Zauber auf Stufe 1
             spellSlotUsages = emptyMap(),
             dmOverrides = DmOverrides()
         )

@@ -36,12 +36,12 @@ object RestService {
             character.channelDivinityUsed
         }
 
+        // D&D 2024: Heroische Inspiration (Mensch: Einfallsreich) regeneriert erst bei einer Langen Rast!
         return character.copy(
             currentHp = newHp,
             tempHp = newTempHp,
             hitDiceUsed = newHitDiceUsed,
             channelDivinityUsed = newChannelDivinityUsed,
-            heroicInspirations = character.species.defaultInspirationsOnLongRest,
             activeBuffIds = emptySet()
         )
     }

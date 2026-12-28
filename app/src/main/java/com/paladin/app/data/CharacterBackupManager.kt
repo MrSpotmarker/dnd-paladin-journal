@@ -154,7 +154,8 @@ object CharacterBackupManager {
         val targetFile = File(backupDir, fileName)
 
         FileOutputStream(targetFile).use { fos ->
-            exportBackupArchive(context, fos, character).getOrThrow()
+            val exportedCount = exportBackupArchive(context, fos, character).getOrThrow()
+            check(exportedCount >= 0)
         }
 
         targetFile

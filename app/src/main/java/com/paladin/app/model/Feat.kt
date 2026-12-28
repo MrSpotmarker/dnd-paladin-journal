@@ -7,7 +7,6 @@ enum class FeatCategory(val displayName: String) {
     ORIGIN("Herkunftstalente (Stufe 1)"),
     FIGHTING_STYLE("Kampfstil-Talente (Stufe 2+)"),
     GENERAL("Allgemeine Talente (Stufe 4+)"),
-    CUSTOM("Eigene Fähigkeiten & Hausregeln")
 }
 
 data class FeatDefinition(
@@ -164,23 +163,153 @@ object FeatCatalog {
             category = FeatCategory.GENERAL,
             description = "Gezieltes Vorgehen gegen feindliche Zauberwirker.",
             mechanicalBenefit = "Vorteil auf Saves gegen Zauber im Umkreis von 5 ft; Treffer zwingt Zauberer zu Nachteil auf Konzentrationswürfe; 1x/Tag Save automatisch bestehen."
+        ),
+
+        // Tasha's Cauldron of Everything (Ergänzende Talente / Feats)
+        FeatDefinition(
+            id = "skill_expert",
+            name = "Skill Expert (Fertigkeitsexperte • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Vielseitige Meisterschaft in einer ausgewählten Fertigkeit (aus Tasha's Cauldron of Everything).",
+            mechanicalBenefit = "+1 auf ein beliebiges Attribut; Übung (Proficiency) in 1 neuen Fertigkeit; Expertise (doppelter Übungsbonus) in 1 geübten Fertigkeit."
+        ),
+        FeatDefinition(
+            id = "fey_touched",
+            name = "Fey Touched (Von Feen berührt • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Du hast die Magie der Feenwildnis in dir aufgenommen.",
+            mechanicalBenefit = "+1 INT, WIS oder CHA; lerne Misty Step & 1 Zauber (1. Grad, Divination/Enchantment) – je 1x/Tag ohne Zauberslot."
+        ),
+        FeatDefinition(
+            id = "shadow_touched",
+            name = "Shadow Touched (Von Schatten berührt • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Die düstere Magie des Schattenfalls durchströmt dich.",
+            mechanicalBenefit = "+1 INT, WIS oder CHA; lerne Invisibility & 1 Zauber (1. Grad, Illusion/Necromancy) – je 1x/Tag ohne Zauberslot."
+        ),
+        FeatDefinition(
+            id = "telekinetic",
+            name = "Telekinetic (Telekinetisch • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Bewege Objekte und Kreaturen allein mit der Kraft deines Geistes.",
+            mechanicalBenefit = "+1 INT, WIS oder CHA; lerne Mage Hand (unsichtbar, +30 ft); Bonus-Aktion: Kreatur in 30 ft 5 ft ziehen/stoßen (STR-Save)."
+        ),
+        FeatDefinition(
+            id = "telepathic",
+            name = "Telepathic (Telepathisch • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Sprich lautlos direkt in den Geist anderer Wesen.",
+            mechanicalBenefit = "+1 INT, WIS oder CHA; Telepathie (60 ft); 1x/Tag Detect Thoughts ohne Zauberslot."
+        ),
+        FeatDefinition(
+            id = "crusher",
+            name = "Crusher (Zerschmetterer • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Vernichtende Wucht mit stumpfen Waffen.",
+            mechanicalBenefit = "+1 STR oder CON; 1x/Zug bei Wuchtschaden Ziel 5 ft verschieben; Kritischer Treffer gewährt Vorteil auf alle Angriffe gegen das Ziel bis zu deinem nächsten Zug."
+        ),
+        FeatDefinition(
+            id = "piercer",
+            name = "Piercer (Durchbohrer • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Präzise, tiefe Stiche mit Stichwaffen.",
+            mechanicalBenefit = "+1 STR oder DEX; 1x/Zug 1 Stichschadenswürfel neu werfen; Kritischer Treffer verursacht +1 zusätzlichen Schadenswürfel."
+        ),
+        FeatDefinition(
+            id = "slasher",
+            name = "Slasher (Schlitzer • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Gezielte Hiebe, die Gegner verlangsamen und schwächen.",
+            mechanicalBenefit = "+1 STR oder DEX; 1x/Zug bei Hiebschaden -10 ft Tempo; Kritischer Treffer gibt dem Ziel Nachteil auf Angriffe bis zu deinem nächsten Zug."
+        ),
+        FeatDefinition(
+            id = "chef",
+            name = "Chef (Meisterkoch • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Herzhafte Mahlzeiten und Leckereien stärken die Moral der Gruppe.",
+            mechanicalBenefit = "+1 CON oder WIS; Kurze Rast: +1d8 HP extra pro ausgegebenem Trefferwürfel; Lange Rast: PB Leckereien (Bonus-Aktion: +PB Temp-HP)."
+        ),
+        FeatDefinition(
+            id = "eldritch_adept",
+            name = "Eldritch Adept (Okkulter Adept • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Du hast einen Hauch arkaner Hexenmeister-Macht erlernt.",
+            mechanicalBenefit = "Lerne 1 Eldritch Invocation (Anrufung) deiner Wahl (ohne weitere Voraussetzung, falls du nicht Hexenmeister bist)."
+        ),
+        FeatDefinition(
+            id = "metamagic_adept",
+            name = "Metamagic Adept (Metamagie-Adept • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Forme deine Zauber mit Zauberer-Metamagie um.",
+            mechanicalBenefit = "Lerne 2 Metamagie-Optionen und erhalte 2 Zaubereipunkte (Sorcery Points), regenerieren bei Langer Rast."
+        ),
+        FeatDefinition(
+            id = "poisoner",
+            name = "Poisoner (Giftmischer • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Meisterhafter Umgang mit Giften und Klingenbeschichtungen.",
+            mechanicalBenefit = "Ignoriere Gift-Resistenz; Gift als Bonus-Aktion auftragen; braue in 1 Std. (50 gp) starke Gifte (2d8 Gift + Vergiftet, CON-Save DC 14)."
+        ),
+        FeatDefinition(
+            id = "artificer_initiate",
+            name = "Artificer Initiate (Konstrukteur-Initiat • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Grundlagen der magischen Handwerkskunst erlernt.",
+            mechanicalBenefit = "1 Artificer-Zaubertrick, 1 Artificer-Zauber (1. Grad, 1x/Tag frei) & Übung mit 1 Artisen-Werkzeug (als Fokus nutzbar)."
+        ),
+        FeatDefinition(
+            id = "gunner",
+            name = "Gunner (Schütze • TCoE)",
+            category = FeatCategory.GENERAL,
+            description = "Schneller und präziser Umgang mit Feuerwaffen.",
+            mechanicalBenefit = "+1 DEX; Übung mit Feuerwaffen; Lade-Eigenschaft ignorieren; kein Nachteil auf Fernkampf im Nahkampf (5 ft)."
         )
     )
 
-    fun getStandardFeatLimit(level: Int): Int {
-        // PHB 2024 & Setup:
-        // Stufe 1: 2 (Herkunftstalent + Menschen-Bonus)
-        // Stufe 2: +1 (Kampfstil-Talent) = 3
-        // Stufe 3: +1 (Unterklassen-Eid / Spezialfähigkeit) = 4
-        // Stufe 4, 8, 12, 16, 19: je +1 Feat / ASI
-        var limit = 2
-        if (level >= 2) limit += 1
-        if (level >= 3) limit += 1
-        if (level >= 4) limit += 1
-        if (level >= 8) limit += 1
-        if (level >= 12) limit += 1
-        if (level >= 16) limit += 1
-        if (level >= 19) limit += 1
-        return limit
+    /**
+     * Anzahl der Start-Herkunftstalente (Stufe 1: Background + ggf. Mensch-Bonus).
+     */
+    fun getOriginFeatBudget(species: Species = Species.HUMAN): Int =
+        if (species == Species.HUMAN) 2 else 1
+
+    /**
+     * Maximale Anzahl an Allgemeinen Talenten (General Feats / ASI-Slots auf Stufe 4, 8, 12, 16, 19).
+     * Hinweis D&D 2024: Statt eines General Feats darf auch ein weiteres Origin Feat gewählt werden.
+     */
+    fun getGeneralFeatMax(level: Int): Int {
+        var count = 0
+        if (level >= 4) count += 1
+        if (level >= 8) count += 1
+        if (level >= 12) count += 1
+        if (level >= 16) count += 1
+        if (level >= 19) count += 1
+        return count
     }
+
+    /**
+     * Zählt, wie viele der gewählten Talente Herkunfts- bzw. Allgemeine Talente sind.
+     */
+    fun countFeatsByCategory(selectedFeats: Collection<String>): Pair<Int, Int> {
+        val originDefs = allFeats.filter { it.category == FeatCategory.ORIGIN }
+        var originCount = 0
+        var generalCount = 0
+        for (entry in selectedFeats) {
+            val base = entry.substringBefore(" (")
+            val isOrigin = originDefs.any {
+                entry.equals(it.name, ignoreCase = true) ||
+                    entry.equals(it.id, ignoreCase = true) ||
+                    base.equals(it.name.substringBefore(" ("), ignoreCase = true)
+            }
+            if (isOrigin) originCount++ else generalCount++
+        }
+        return originCount to generalCount
+    }
+
+    /**
+     * Berechnet das reguläre Gesamt-Talent-Limit (Origin + General Feats) nach D&D 2024.
+     * Kampfstil (`fightingStyle`) und Unterklassen-Eid (`oath`) werden separat gespeichert
+     * und zählen daher nicht mehr gegen dieses Limit.
+     */
+    fun getStandardFeatLimit(level: Int, species: Species = Species.HUMAN): Int =
+        getOriginFeatBudget(species) + getGeneralFeatMax(level)
 }

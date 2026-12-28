@@ -117,14 +117,15 @@ class RestServiceTest {
     }
 
     @Test
-    fun testRestResetsHeroicInspirationsForHuman() {
+    fun testRestResetsHeroicInspirationsForHumanOnlyOnLongRest() {
         val character = CharacterSheet(
             heroicInspirations = 0,
             species = com.paladin.app.model.Species.HUMAN
         )
 
+        // D&D 2024: Resourceful regeneriert erst bei einer Langen Rast
         val shortRested = RestService.performShortRest(character, 0, 0, 20)
-        assertEquals(1, shortRested.heroicInspirations)
+        assertEquals(0, shortRested.heroicInspirations)
 
         val longRested = RestService.performLongRest(character.copy(heroicInspirations = 0), 20)
         assertEquals(1, longRested.heroicInspirations)

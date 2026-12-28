@@ -3,18 +3,42 @@ package com.paladin.app.ui.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,22 +50,41 @@ import androidx.compose.ui.window.DialogProperties
 import com.paladin.app.model.DetailItem
 import com.paladin.app.model.FeatCatalog
 import com.paladin.app.model.FeatCategory
-import com.paladin.app.ui.theme.*
+import com.paladin.app.ui.theme.BorderDark
+import com.paladin.app.ui.theme.DarkNavyBackground
+import com.paladin.app.ui.theme.HealthRed
+import com.paladin.app.ui.theme.PaladinGold
+import com.paladin.app.ui.theme.PaladinGoldBright
+import com.paladin.app.ui.theme.ProficiencyGreen
+import com.paladin.app.ui.theme.SmiteBlue
+import com.paladin.app.ui.theme.SurfaceCard
+import com.paladin.app.ui.theme.TextPrimary
+import com.paladin.app.ui.theme.TextSecondary
 
 @Composable
 fun FeatsDialog(
     characterLevel: Int,
     currentFeats: List<String>,
+    species: com.paladin.app.model.Species = com.paladin.app.model.Species.HUMAN,
+    currentFightingStyle: String? = null,
+    currentCustomFeatures: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit,
+    onSaveSeparated: ((feats: List<String>, fightingStyle: String?, customFeatures: List<String>) -> Unit)? = null,
     onShowDetail: (DetailItem) -> Unit = {},
     onOpenOnlineSearch: (() -> Unit)? = null
 ) {
     var selectedFeats by remember(currentFeats) { mutableStateOf(currentFeats.toSet()) }
-    var customFeatInput by remember { mutableStateOf("") }
+    var selectedFightingStyle by remember(currentFightingStyle) { mutableStateOf(currentFightingStyle) }
+    var customFeatures by remember(currentCustomFeatures) { mutableStateOf(currentCustomFeatures) }
+    var customFeatureInput by remember { mutableStateOf("") }
 
-    val standardLimit = remember(characterLevel) { FeatCatalog.getStandardFeatLimit(characterLevel) }
-    val isOverLimit = selectedFeats.size > standardLimit
+    val standardLimit = remember(characterLevel, species) { FeatCatalog.getStandardFeatLimit(characterLevel, species) }
+    val originBudget = remember(species) { FeatCatalog.getOriginFeatBudget(species) }
+    val generalMax = remember(characterLevel) { FeatCatalog.getGeneralFeatMax(characterLevel) }
+    val (originCount, generalCount) = remember(selectedFeats) { FeatCatalog.countFeatsByCategory(selectedFeats) }
+    val isGeneralOverLimit = generalCount > generalMax
+    val isOverLimit = selectedFeats.size > standardLimit || isGeneralOverLimit
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -68,13 +111,13 @@ fun FeatsDialog(
                 ) {
                     Column {
                         Text(
-                            text = "✨ Talente & Fähigkeiten (Feats)",
+                            text = "✨ Talente, Kampfstil & Fähigkeiten",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = PaladinGold
                         )
                         Text(
-                            text = "D&D 2024 Regelwerk & Hausregeln",
+                            text = "Sauber getrennt nach D&D 2024 Konzepten",
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -110,24 +153,41 @@ fun FeatsDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isOverLimit) "⚠️ Regel-Limit überschritten:" else "Aktive Talente & Kampfstile:",
+                                text = if (isOverLimit) "⚠️ Talent-Limit überschritten" else "Aktive Talente (Soft-Check):",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isOverLimit) HealthRed else PaladinGold
                             )
                             Text(
-                                text = "${selectedFeats.size} / $standardLimit gewählt",
+                                text = "${selectedFeats.size} / $standardLimit gesamt",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isOverLimit) HealthRed else ProficiencyGreen
+                                color = if (selectedFeats.size > standardLimit) HealthRed else ProficiencyGreen
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Herkunft: $originCount (Start: $originBudget)",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = "Allgemein: $generalCount / $generalMax",
+                                fontSize = 11.sp,
+                                fontWeight = if (isGeneralOverLimit) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isGeneralOverLimit) HealthRed else ProficiencyGreen
                             )
                         }
                         Text(
-                            text = if (isOverLimit)
-                                "Du hast mehr Talente gewählt als laut Standard vorgesehen (+${selectedFeats.size - standardLimit}). Überschreitungen sind erlaubt!"
-                            else
-                                "Stufe $characterLevel Paladin: bis zu $standardLimit Talente (inkl. Herkunft & Mensch).",
-                            fontSize = 11.sp,
+                            text = when {
+                                isGeneralOverLimit -> "Zu viele Allgemeine Talente für Stufe $characterLevel (max. $generalMax). Statt eines Allgemeinen Talents darfst du auch ein weiteres Herkunftstalent wählen."
+                                selectedFeats.size > standardLimit -> "Mehr Talente gewählt als laut Standard vorgesehen (+${selectedFeats.size - standardLimit}). Überschreitungen sind erlaubt!"
+                                else -> "D&D 2024: Statt eines Allgemeinen Talents darf auch ein weiteres Herkunftstalent gewählt werden."
+                            },
+                            fontSize = 10.5.sp,
                             color = if (isOverLimit) HealthRed.copy(alpha = 0.9f) else TextSecondary
                         )
                     }
@@ -144,7 +204,7 @@ fun FeatsDialog(
                 ) {
                     // Category: Origin Feats
                     Text(
-                        text = "1. Herkunftstalente (Stufe 1):",
+                        text = "1. Herkunftstalente (Origin Feats • zählen ans Limit):",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = PaladinGold
@@ -169,15 +229,19 @@ fun FeatsDialog(
 
                     HorizontalDivider(color = BorderDark)
 
-                    // Category: Fighting Style Feats
+                    // Category: General Feats
                     Text(
-                        text = "2. Kampfstil-Talente (Fighting Styles):",
+                        text = "2. Allgemeine Talente (General Feats • zählen ans Limit):",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = PaladinGold
                     )
-                    FeatCatalog.allFeats.filter { it.category == FeatCategory.FIGHTING_STYLE }.forEach { feat ->
-                        val isChecked = selectedFeats.any { it.equals(feat.name, ignoreCase = true) || it.equals(feat.id, ignoreCase = true) }
+                    FeatCatalog.allFeats.filter { it.category == FeatCategory.GENERAL }.forEach { feat ->
+                        val isChecked = selectedFeats.any {
+                            it.equals(feat.name, ignoreCase = true) ||
+                                it.equals(feat.id, ignoreCase = true) ||
+                                it.substringBefore(" (").equals(feat.name.substringBefore(" ("), ignoreCase = true)
+                        }
                         FeatSelectionRow(
                             name = feat.name,
                             desc = feat.description,
@@ -185,7 +249,11 @@ fun FeatsDialog(
                             isChecked = isChecked,
                             onToggle = {
                                 selectedFeats = if (isChecked) {
-                                    selectedFeats.filterNot { it.equals(feat.name, ignoreCase = true) || it.equals(feat.id, ignoreCase = true) }.toSet()
+                                    selectedFeats.filterNot {
+                                        it.equals(feat.name, ignoreCase = true) ||
+                                            it.equals(feat.id, ignoreCase = true) ||
+                                            it.substringBefore(" (").equals(feat.name.substringBefore(" ("), ignoreCase = true)
+                                    }.toSet()
                                 } else {
                                     selectedFeats + feat.name
                                 }
@@ -196,19 +264,56 @@ fun FeatsDialog(
 
                     HorizontalDivider(color = BorderDark)
 
-                    // Custom Feats Section
+                    // Category: Fighting Style (separates Feld, kein Feat-Limit!)
                     Text(
-                        text = "3. Eigene Talente & Fähigkeiten:",
+                        text = "3. Paladin-Kampfstil (genau 1 ab Stufe 2):",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = PaladinGold
                     )
+                    Text(
+                        text = "Wird getrennt von den Talenten gespeichert (Einzelauswahl).",
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
+                    FightingStyleRadioRow(
+                        name = "Kein Kampfstil",
+                        desc = "Kein Kampfstil ausgewählt",
+                        benefit = null,
+                        isSelected = selectedFightingStyle.isNullOrBlank(),
+                        onSelect = { selectedFightingStyle = null }
+                    )
+                    FeatCatalog.allFeats.filter { it.category == FeatCategory.FIGHTING_STYLE }.forEach { feat ->
+                        val styleKey = feat.name.substringBefore(" (")
+                        val isSelected = selectedFightingStyle.equals(styleKey, ignoreCase = true) ||
+                            selectedFightingStyle.equals(feat.name, ignoreCase = true)
+                        FightingStyleRadioRow(
+                            name = feat.name,
+                            desc = feat.description,
+                            benefit = feat.mechanicalBenefit,
+                            isSelected = isSelected,
+                            onSelect = { selectedFightingStyle = styleKey },
+                            onShowDetail = { onShowDetail(DetailItem.FeatInfo(feat)) }
+                        )
+                    }
 
-                    // Display already active custom feats
-                    val catalogNames = FeatCatalog.allFeats.map { it.name.lowercase() } + FeatCatalog.allFeats.map { it.id.lowercase() }
-                    val customFeats = selectedFeats.filter { it.lowercase() !in catalogNames }
-                    if (customFeats.isNotEmpty()) {
-                        customFeats.forEach { customName ->
+                    HorizontalDivider(color = BorderDark)
+
+                    // Custom Features Section (zählen NICHT ans Feat-Limit!)
+                    Text(
+                        text = "4. Eigene Fähigkeiten & Hausregeln (kein Feat-Limit):",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaladinGold
+                    )
+                    Text(
+                        text = "Klassen-, Spezies- oder DM-Sonderfähigkeiten. Zählen nicht gegen das Talent-Limit.",
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
+
+                    if (customFeatures.isNotEmpty()) {
+                        customFeatures.forEach { featureName ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -217,12 +322,12 @@ fun FeatsDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "• $customName",
+                                    text = "• $featureName",
                                     fontSize = 13.sp,
                                     color = TextPrimary
                                 )
                                 IconButton(
-                                    onClick = { selectedFeats = selectedFeats - customName },
+                                    onClick = { customFeatures = customFeatures - featureName },
                                     modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = "Entfernen", tint = HealthRed, modifier = Modifier.size(16.dp))
@@ -231,27 +336,28 @@ fun FeatsDialog(
                         }
                     }
 
-                    // Add Custom Feat Row
+                    // Add Custom Feature Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
-                            value = customFeatInput,
-                            onValueChange = { customFeatInput = it },
-                            label = { Text("Eigenes Talent") },
+                            value = customFeatureInput,
+                            onValueChange = { customFeatureInput = it },
+                            label = { Text("Eigene Fähigkeit") },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
                         FilledTonalButton(
                             onClick = {
-                                if (customFeatInput.isNotBlank()) {
-                                    selectedFeats = selectedFeats + customFeatInput.trim()
-                                    customFeatInput = ""
+                                val trimmed = customFeatureInput.trim()
+                                if (trimmed.isNotBlank() && customFeatures.none { it.equals(trimmed, ignoreCase = true) }) {
+                                    customFeatures = customFeatures + trimmed
+                                    customFeatureInput = ""
                                 }
                             },
-                            enabled = customFeatInput.isNotBlank()
+                            enabled = customFeatureInput.isNotBlank()
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "Hinzufügen")
                         }
@@ -274,7 +380,11 @@ fun FeatsDialog(
                 // Bottom Action Button
                 Button(
                     onClick = {
-                        onSave(selectedFeats.toList())
+                        if (onSaveSeparated != null) {
+                            onSaveSeparated(selectedFeats.toList(), selectedFightingStyle, customFeatures)
+                        } else {
+                            onSave(selectedFeats.toList())
+                        }
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -330,6 +440,55 @@ private fun FeatSelectionRow(
                 fontSize = 11.sp,
                 color = if (isChecked) PaladinGoldBright else TextSecondary.copy(alpha = 0.8f)
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FightingStyleRadioRow(
+    name: String,
+    desc: String,
+    benefit: String?,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onShowDetail: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onSelect,
+                onLongClick = onShowDetail
+            )
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        RadioButton(
+            selected = isSelected,
+            onClick = onSelect,
+            colors = RadioButtonDefaults.colors(selectedColor = PaladinGold),
+            modifier = Modifier.padding(top = 0.dp)
+        )
+        Column(modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
+            Text(
+                text = name,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isSelected) PaladinGold else TextPrimary
+            )
+            Text(
+                text = desc,
+                fontSize = 11.sp,
+                color = TextSecondary
+            )
+            if (benefit != null) {
+                Text(
+                    text = "Effekt: $benefit",
+                    fontSize = 11.sp,
+                    color = if (isSelected) PaladinGoldBright else TextSecondary.copy(alpha = 0.8f)
+                )
+            }
         }
     }
 }

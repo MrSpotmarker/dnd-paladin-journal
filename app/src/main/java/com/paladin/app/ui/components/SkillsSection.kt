@@ -1,9 +1,21 @@
 package com.paladin.app.ui.components
 
-import androidx.compose.animation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,14 +25,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.paladin.app.model.Ability
 import com.paladin.app.model.Skill
-import com.paladin.app.ui.theme.*
+import com.paladin.app.ui.theme.BorderBrass
+import com.paladin.app.ui.theme.BorderDark
+import com.paladin.app.ui.theme.HealthRed
+import com.paladin.app.ui.theme.PaladinGold
+import com.paladin.app.ui.theme.PaladinGoldBright
+import com.paladin.app.ui.theme.ProficiencyGreen
+import com.paladin.app.ui.theme.SurfaceCard
+import com.paladin.app.ui.theme.TextPrimary
+import com.paladin.app.ui.theme.TextSecondary
 
 @Composable
 fun SkillsSection(
     isExpanded: Boolean,
     skillModifiers: Map<Skill, Int>,
     proficientSkills: Set<Skill>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    expertiseSkills: Set<Skill> = emptySet(),
+    onCycleSkillTraining: ((Skill) -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = isExpanded,
@@ -55,6 +77,14 @@ fun SkillsSection(
 
                 HorizontalDivider(color = BorderDark)
 
+                if (onCycleSkillTraining != null) {
+                    Text(
+                        text = "Tippe auf eine Fertigkeit: ○ Ungeübt → ⭐ Geübt (+PB) → 🌟 Expertise (2×PB)",
+                        fontSize = 9.5.sp,
+                        color = TextSecondary.copy(alpha = 0.85f)
+                    )
+                }
+
                 val allSkills = Skill.entries
                 val firstHalf = allSkills.take(9)
                 val secondHalf = allSkills.drop(9)
@@ -69,7 +99,9 @@ fun SkillsSection(
                             SkillCheckRow(
                                 skill = skill,
                                 modifier = skillModifiers[skill] ?: 0,
-                                isProficient = skill in proficientSkills
+                                isProficient = skill in proficientSkills,
+                                isExpertise = skill in expertiseSkills,
+                                onClick = onCycleSkillTraining?.let { cb -> { cb(skill) } }
                             )
                         }
                     }
@@ -80,7 +112,9 @@ fun SkillsSection(
                             SkillCheckRow(
                                 skill = skill,
                                 modifier = skillModifiers[skill] ?: 0,
-                                isProficient = skill in proficientSkills
+                                isProficient = skill in proficientSkills,
+                                isExpertise = skill in expertiseSkills,
+                                onClick = onCycleSkillTraining?.let { cb -> { cb(skill) } }
                             )
                         }
                     }
@@ -94,11 +128,14 @@ fun SkillsSection(
 fun SkillCheckRow(
     skill: Skill,
     modifier: Int,
-    isProficient: Boolean
+    isProficient: Boolean,
+    isExpertise: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -109,28 +146,37 @@ fun SkillCheckRow(
             modifier = Modifier.weight(1f)
         ) {
             Text(
-                text = if (isProficient) "⭐" else "○",
+                text = when {
+                    isExpertise -> "🌟"
+                    isProficient -> "⭐"
+                    else -> "○"
+                },
                 fontSize = 10.sp,
-                color = if (isProficient) PaladinGold else TextSecondary.copy(alpha = 0.5f)
+                color = if (isExpertise || isProficient) PaladinGold else TextSecondary.copy(alpha = 0.5f)
             )
             Text(
                 text = "${skill.displayName} (${skill.ability.abbreviation})",
                 fontSize = 11.sp,
-                fontWeight = if (isProficient) FontWeight.Bold else FontWeight.Normal,
-                color = if (isProficient) TextPrimary else TextSecondary,
+                fontWeight = if (isExpertise || isProficient) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    isExpertise -> PaladinGoldBright
+                    isProficient -> TextPrimary
+                    else -> TextSecondary
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
         val modColor = when {
+            isExpertise -> PaladinGoldBright
             modifier > 0 -> if (isProficient) PaladinGold else ProficiencyGreen
             modifier < 0 -> HealthRed
             else -> TextSecondary
         }
 
         Text(
-            text = Ability.formatModifier(modifier),
+            text = Ability.formatModifier(modifier) + if (isExpertise) " 2×" else "",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = modColor,

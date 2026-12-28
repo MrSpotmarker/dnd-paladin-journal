@@ -74,13 +74,19 @@ fun SpellsAndSlotsSection(
     onUseSlot: (Int) -> Unit,
     onRestoreSlot: (Int) -> Unit,
     onOpenSelectDialog: () -> Unit,
-    onToggleBuff: (buffId: String, isConcentration: Boolean, consumeSlot: Boolean) -> Unit,
-    onCastInstant: (spellId: String) -> Unit,
+    onToggleBuff: (buffId: String, isConcentration: Boolean, consumeSlotLevel: Int?) -> Unit,
+    onCastInstant: (spellId: String, slotLevel: Int) -> Unit,
     modifier: Modifier = Modifier,
+    alwaysPreparedIds: Set<String> = emptySet(),
     onShowDetail: (DetailItem) -> Unit = {}
 ) {
-    val hasAvailableSlots = spellSlots.any { it.remainingSlots > 0 }
     var isExpanded by remember { mutableStateOf(true) }
+
+    fun hasSlotForLevel(minLevel: Int): Boolean =
+        spellSlots.any { it.level >= minLevel && it.remainingSlots > 0 }
+
+    fun lowestSlotForLevel(minLevel: Int): Int? =
+        spellSlots.firstOrNull { it.level >= minLevel && it.remainingSlots > 0 }?.level
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -112,10 +118,13 @@ fun SpellsAndSlotsSection(
                         )
                         val totalSlots = spellSlots.sumOf { it.maxSlots }
                         val remainingSlots = spellSlots.sumOf { it.remainingSlots }
+                        val selectablePreparedCount = preparedSpells.count { it.id !in alwaysPreparedIds }
+                        val fixedPreparedCount = preparedSpells.count { it.id in alwaysPreparedIds }
+                        val fixedSuffix = if (fixedPreparedCount > 0) " (+$fixedPreparedCount fest)" else ""
                         Text(
-                            text = "${preparedSpells.size}/$maxPrepared vorbereitet • $remainingSlots/$totalSlots Slots frei",
+                            text = "$selectablePreparedCount/$maxPrepared vorbereitet$fixedSuffix • $remainingSlots/$totalSlots Slots frei",
                             fontSize = 11.sp,
-                            color = if (preparedSpells.size > maxPrepared) HealthRed else TextSecondary,
+                            color = if (selectablePreparedCount > maxPrepared) HealthRed else TextSecondary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -236,24 +245,97 @@ fun SpellsAndSlotsSection(
                             )
                         }
                     } else {
-                        preparedSpells.forEach { spell ->
-                            PreparedSpellCombatRow(
-                                spell = spell,
-                                isActiveBuff = spell.id in activeBuffIds,
-                                hasAvailableSlots = hasAvailableSlots,
-                                chaMod = chaMod,
-                                onToggleBuff = { consumeSlot ->
-                                    onToggleBuff(spell.id, spell.isConcentration, consumeSlot)
-                                },
-                                onCastInstant = { onCastInstant(spell.id) },
-                                onShowDetail = { onShowDetail(DetailItem.SpellInfo(spell)) }
-                            )
+                        val smiteSpells = preparedSpells.filter { isSmiteSpell(it) }
+                        val buffSpells = preparedSpells.filter { !isSmiteSpell(it) && isBuffSpell(it) }
+                        val otherSpells = preparedSpells.filter { !isSmiteSpell(it) && !isBuffSpell(it) }
+
+                        if (buffSpells.isNotEmpty()) {
+                            SpellGroupHeader("🛡️ Buffs & Konzentration (${buffSpells.size})")
+                            buffSpells.forEach { spell ->
+                                val slotToUse = lowestSlotForLevel(spell.level)
+                                PreparedSpellCombatRow(
+                                    spell = spell,
+                                    isActiveBuff = spell.id in activeBuffIds,
+                                    hasAvailableSlots = hasSlotForLevel(spell.level),
+                                    chaMod = chaMod,
+                                    onToggleBuff = { consumeSlot ->
+                                        onToggleBuff(spell.id, spell.isConcentration, if (consumeSlot) slotToUse else null)
+                                    },
+                                    onCastInstant = {
+                                        onCastInstant(spell.id, slotToUse ?: spell.level)
+                                    },
+                                    onShowDetail = { onShowDetail(DetailItem.SpellInfo(spell)) }
+                                )
+                            }
+                        }
+
+                        if (smiteSpells.isNotEmpty()) {
+                            if (buffSpells.isNotEmpty()) Spacer(modifier = Modifier.height(2.dp))
+                            SpellGroupHeader("⚡ Smites (Bonus-Aktion bei Treffer • ${smiteSpells.size})")
+                            smiteSpells.forEach { spell ->
+                                val slotToUse = lowestSlotForLevel(spell.level)
+                                PreparedSpellCombatRow(
+                                    spell = spell,
+                                    isActiveBuff = spell.id in activeBuffIds,
+                                    hasAvailableSlots = hasSlotForLevel(spell.level),
+                                    chaMod = chaMod,
+                                    onToggleBuff = { consumeSlot ->
+                                        onToggleBuff(spell.id, spell.isConcentration, if (consumeSlot) slotToUse else null)
+                                    },
+                                    onCastInstant = {
+                                        onCastInstant(spell.id, slotToUse ?: spell.level)
+                                    },
+                                    onShowDetail = { onShowDetail(DetailItem.SpellInfo(spell)) }
+                                )
+                            }
+                        }
+
+                        if (otherSpells.isNotEmpty()) {
+                            if (buffSpells.isNotEmpty() || smiteSpells.isNotEmpty()) Spacer(modifier = Modifier.height(2.dp))
+                            SpellGroupHeader("✨ Heilung & Sonstige Zauber (${otherSpells.size})")
+                            otherSpells.forEach { spell ->
+                                val slotToUse = lowestSlotForLevel(spell.level)
+                                PreparedSpellCombatRow(
+                                    spell = spell,
+                                    isActiveBuff = spell.id in activeBuffIds,
+                                    hasAvailableSlots = hasSlotForLevel(spell.level),
+                                    chaMod = chaMod,
+                                    onToggleBuff = { consumeSlot ->
+                                        onToggleBuff(spell.id, spell.isConcentration, if (consumeSlot) slotToUse else null)
+                                    },
+                                    onCastInstant = {
+                                        onCastInstant(spell.id, slotToUse ?: spell.level)
+                                    },
+                                    onShowDetail = { onShowDetail(DetailItem.SpellInfo(spell)) }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun isSmiteSpell(spell: Spell): Boolean =
+    spell.name.contains("smite", ignoreCase = true) || spell.id.contains("smite", ignoreCase = true)
+
+private fun isBuffSpell(spell: Spell): Boolean =
+    !isSmiteSpell(spell) && (spell.isConcentration || spell.id in setOf(
+        "srd_shield_of_faith", "srd_bless", "srd_divine_favor",
+        "srd_heroism", "srd_compelled_duel", "srd_detect_magic",
+        "srd_protection_from_evil_and_good"
+    ))
+
+@Composable
+private fun SpellGroupHeader(title: String) {
+    Text(
+        text = title,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextSecondary,
+        modifier = Modifier.padding(top = 2.dp, bottom = 1.dp)
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -267,12 +349,8 @@ fun PreparedSpellCombatRow(
     onCastInstant: () -> Unit,
     onShowDetail: () -> Unit = {}
 ) {
-    val isBuffOrConcentration = spell.isConcentration || spell.id in setOf(
-        "srd_shield_of_faith", "srd_bless", "srd_divine_favor",
-        "srd_heroism", "srd_compelled_duel", "srd_searing_smite",
-        "srd_wrathful_smite", "srd_thunderous_smite", "srd_detect_magic",
-        "srd_protection_from_evil_and_good"
-    )
+    // Nach D&D 2024 sind Smites Bonus-Aktions-Zauber unmittelbar nach einem Treffer (kein Buff-Toggle).
+    val isBuffOrConcentration = isBuffSpell(spell)
 
     var isExpanded by remember { mutableStateOf(false) }
 
@@ -298,7 +376,7 @@ fun PreparedSpellCombatRow(
             containerColor = if (isActiveBuff) PaladinGold.copy(alpha = 0.12f) else SurfaceCardHighlight
         ),
         border = if (isActiveBuff) {
-            androidx.compose.foundation.BorderStroke(1.dp, PaladinGold)
+            BorderStroke(1.dp, PaladinGold)
         } else null,
         shape = RoundedCornerShape(10.dp)
     ) {

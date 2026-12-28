@@ -49,9 +49,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -105,6 +105,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 
 enum class InventoryCategoryFilter(val label: String, val icon: String) {
     ALL("Alle", "📦"),
@@ -266,7 +267,7 @@ fun InventoryScreen(
                     label = { Text("${filter.icon} ${filter.label}", fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = if (isConsumable) ChaunteaGreen else PaladinGold,
-                        selectedLabelColor = if (isConsumable) androidx.compose.ui.graphics.Color.White else DarkNavyBackground,
+                        selectedLabelColor = if (isConsumable) Color.White else DarkNavyBackground,
                         containerColor = SurfaceCard,
                         labelColor = TextPrimary
                     ),
@@ -695,7 +696,7 @@ fun AddItemDialog(
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TabRow(
+                PrimaryTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = SurfaceCard,
                     contentColor = PaladinGold
@@ -745,7 +746,7 @@ fun AddItemDialog(
                                             contentColor = if (countInInventory > 0) ProficiencyGreen else DarkNavyBackground
                                         ),
                                         shape = RoundedCornerShape(8.dp),
-                                        border = if (countInInventory > 0) androidx.compose.foundation.BorderStroke(1.dp, ProficiencyGreen) else null,
+                                        border = if (countInInventory > 0) BorderStroke(1.dp, ProficiencyGreen) else null,
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         modifier = Modifier.height(30.dp)
                                     ) {
@@ -854,7 +855,7 @@ fun AddItemDialog(
                                     )
                                     isCustomAdded = true
                                     coroutineScope.launch {
-                                        delay(600L)
+                                        delay(600L.milliseconds)
                                         onDismiss()
                                     }
                                 }

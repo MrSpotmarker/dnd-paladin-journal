@@ -72,9 +72,11 @@ data class CharacterSheet(
     val layOnHandsUsed: Int = 0,
     val channelDivinityUsed: Int = 0,
     val proficientSkills: Set<Skill> = setOf(Skill.ATHLETICS, Skill.RELIGION),
+    val expertiseSkills: Set<Skill> = emptySet(), // Doppelter Übungsbonus (z. B. durch Skill Expert)
     val masteredWeaponNames: List<String> = listOf("Longsword", "Halberd"),
     val fightingStyle: String? = null, // z. B. "Defense", "Dueling"
-    val feats: List<String> = emptyList(), // z. B. ["Alert", "Savage Attacker"]
+    val feats: List<String> = emptyList(), // Echte Talente (Origin & General Feats), zählen ans Feat-Limit
+    val customFeatures: List<String> = emptyList(), // Freitext-, Spezies-, Klassen- & DM-Fähigkeiten (zählen NICHT ans Feat-Limit)
     val preparedSpellIds: Set<String> = emptySet(),
     val activeBuffIds: Set<String> = emptySet(), // z. B. ["srd_shield_of_faith", "srd_bless", "sacred_weapon"]
     val spellSlotUsages: Map<Int, Int> = emptyMap(), // Level -> Used slots
@@ -102,4 +104,57 @@ data class CharacterSheet(
 
     val subclass: PaladinSubclass?
         get() = PaladinSubclass.fromOathString(oath)
+
+    /**
+     * Idempotente Migration für ältere Speicherstände:
+     * - Übernimmt einen in `feats` hinterlegten Kampfstil in `fightingStyle` (falls noch leer).
+     * - Behält bekannte Origin- & General-Feats in `feats`.
+     * - Verschiebt unbekannte Freitext-Einträge aus `feats` in `customFeatures`, damit nichts verloren geht
+     *   und sie nicht mehr fälschlicherweise das Feat-Limit blockieren.
+     */
+    fun migrateLegacyFields(): CharacterSheet {
+        val fightingStyleDefs = FeatCatalog.allFeats.filter { it.category == FeatCategory.FIGHTING_STYLE }
+        val knownFeatDefs = FeatCatalog.allFeats.filter {
+            it.category == FeatCategory.ORIGIN || it.category == FeatCategory.GENERAL
+        }
+
+        var migratedFightingStyle = fightingStyle
+        val keptFeats = mutableListOf<String>()
+        val migratedCustomFeatures = customFeatures.toMutableList()
+
+        for (entry in feats) {
+            val matchedStyle = fightingStyleDefs.firstOrNull { style ->
+                entry.equals(style.name, ignoreCase = true) ||
+                    entry.equals(style.id, ignoreCase = true) ||
+                    entry.contains(style.name.substringBefore(" ("), ignoreCase = true)
+            }
+            if (matchedStyle != null) {
+                if (migratedFightingStyle.isNullOrBlank()) {
+                    migratedFightingStyle = matchedStyle.name.substringBefore(" (")
+                }
+                continue
+            }
+
+            val isKnownFeat = knownFeatDefs.any { feat ->
+                entry.equals(feat.name, ignoreCase = true) ||
+                    entry.equals(feat.id, ignoreCase = true) ||
+                    entry.substringBefore(" (").equals(feat.name.substringBefore(" ("), ignoreCase = true)
+            }
+            if (isKnownFeat) {
+                if (keptFeats.none { it.equals(entry, ignoreCase = true) }) {
+                    keptFeats.add(entry)
+                }
+            } else {
+                if (migratedCustomFeatures.none { it.equals(entry, ignoreCase = true) }) {
+                    migratedCustomFeatures.add(entry)
+                }
+            }
+        }
+
+        return copy(
+            fightingStyle = migratedFightingStyle,
+            feats = keptFeats,
+            customFeatures = migratedCustomFeatures
+        )
+    }
 }

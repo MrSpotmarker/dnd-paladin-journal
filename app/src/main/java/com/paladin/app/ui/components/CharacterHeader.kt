@@ -320,13 +320,18 @@ fun CharacterHeader(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Subtle Compact Feats Bar
-            val featLimit = com.paladin.app.model.FeatCatalog.getStandardFeatLimit(character.level)
+            // Subtle Compact Feats / Fighting Style / Custom Features Bar
+            val featLimit = com.paladin.app.model.FeatCatalog.getStandardFeatLimit(character.level, character.species)
             val isOver = character.feats.size > featLimit
-            val featsText = if (character.feats.isEmpty()) {
-                "Keine Talente aktiv • Tippe zum Auswählen"
+            val summaryParts = buildList {
+                character.feats.forEach { add(it.substringBefore(" (")) }
+                character.fightingStyle?.takeIf { it.isNotBlank() }?.let { add("Stil: $it") }
+                character.customFeatures.forEach { add(it) }
+            }
+            val featsText = if (summaryParts.isEmpty()) {
+                "Keine Talente/Fähigkeiten aktiv"
             } else {
-                character.feats.joinToString(" • ") { it.substringBefore(" (") }
+                summaryParts.joinToString(" • ")
             }
 
             Row(
@@ -366,7 +371,6 @@ fun CharacterHeader(
                         fontWeight = FontWeight.Bold,
                         color = if (isOver) HealthRed else ProficiencyGreen
                     )
-                    Text("✏️", fontSize = 10.sp)
                 }
             }
 

@@ -42,10 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -83,9 +83,9 @@ import com.paladin.app.ui.theme.SurfaceCardHighlight
 import com.paladin.app.ui.theme.TextPrimary
 import com.paladin.app.ui.theme.TextSecondary
 
-private enum class SearchTabMode(val label: String, val icon: String) {
-    ONLINE_API("🌐 SRD Live-Suche", "🌐"),
-    WIKI_TEXT("📋 Wiki / Text-Import", "📋")
+private enum class SearchTabMode(val label: String) {
+    ONLINE_API("🌐 SRD Live-Suche"),
+    WIKI_TEXT("📋 Wiki / Text-Import")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -164,7 +164,7 @@ fun OnlineSearchDialog(
                 }
 
                 // Mode Tabs
-                TabRow(
+                PrimaryTabRow(
                     selectedTabIndex = activeTabMode.ordinal,
                     containerColor = SurfaceCardHighlight,
                     contentColor = PaladinGold,
@@ -206,7 +206,6 @@ fun OnlineSearchDialog(
                     }
                     SearchTabMode.WIKI_TEXT -> {
                         WikiTextImportContent(
-                            viewModel = viewModel,
                             rawText = rawTextImport,
                             onTextChange = {
                                 rawTextImport = it
@@ -214,21 +213,22 @@ fun OnlineSearchDialog(
                                 parsedSuccessSpell = null
                             },
                             parsedSuccessSpell = parsedSuccessSpell,
-                            parseError = parseError,
-                            onParseAndImport = {
-                                if (rawTextImport.isBlank()) {
-                                    parseError = "Bitte füge zuerst den Text eines Zaubers oder Gegenstands ein."
+                            parseError = parseError
+                        ) {
+                            if (rawTextImport.isBlank()) {
+                                parseError =
+                                    "Bitte füge zuerst den Text eines Zaubers oder Gegenstands ein."
+                            } else {
+                                val parsed = viewModel.parseAndImportRawSpell(rawTextImport)
+                                if (parsed != null) {
+                                    parsedSuccessSpell = parsed
+                                    parseError = null
                                 } else {
-                                    val parsed = viewModel.parseAndImportRawSpell(rawTextImport)
-                                    if (parsed != null) {
-                                        parsedSuccessSpell = parsed
-                                        parseError = null
-                                    } else {
-                                        parseError = "Text konnte nicht automatisch als Zauberspruch erkannt werden."
-                                    }
+                                    parseError =
+                                        "Text konnte nicht automatisch als Zauberspruch erkannt werden."
                                 }
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -565,7 +565,6 @@ private fun SearchResultCard(
                                     when (item) {
                                         is OnlineSearchResultItem.SpellResult -> viewModel.importSpell(item.spell)
                                         is OnlineSearchResultItem.FeatResult -> viewModel.importFeat(item.feat)
-                                        else -> {}
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = SmiteBlue),
@@ -576,7 +575,6 @@ private fun SearchResultCard(
                                 val btnText = when (item) {
                                     is OnlineSearchResultItem.SpellResult -> "+ Zauber"
                                     is OnlineSearchResultItem.FeatResult -> "+ Lernen"
-                                    else -> "+ Hinzufügen"
                                 }
                                 Text(btnText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -644,8 +642,7 @@ private fun SearchResultCard(
 }
 
 @Composable
-private fun ColumnScope.WikiTextImportContent(
-    viewModel: CharacterViewModel,
+private fun WikiTextImportContent(
     rawText: String,
     onTextChange: (String) -> Unit,
     parsedSuccessSpell: Spell?,

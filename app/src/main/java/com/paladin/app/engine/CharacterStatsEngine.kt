@@ -11,7 +11,9 @@ import com.paladin.app.model.CharacterSheet
 import com.paladin.app.model.Item
 import com.paladin.app.model.ItemEffect
 import com.paladin.app.model.ItemType
+import com.paladin.app.model.PaladinSubclass
 import com.paladin.app.model.Skill
+import com.paladin.app.model.Spell
 import com.paladin.app.model.SpellSlotState
 import kotlin.math.max
 import kotlin.math.min
@@ -31,8 +33,6 @@ object CharacterStatsEngine {
         val strMod = modifiers[Ability.STRENGTH] ?: 0
         val dexMod = modifiers[Ability.DEXTERITY] ?: 0
         val conMod = modifiers[Ability.CONSTITUTION] ?: 0
-        val intMod = modifiers[Ability.INTELLIGENCE] ?: 0
-        val wisMod = modifiers[Ability.WISDOM] ?: 0
         val chaMod = modifiers[Ability.CHARISMA] ?: 0
 
         // 2. Max HP
@@ -44,20 +44,29 @@ object CharacterStatsEngine {
         // 3. Rüstungsklasse (AC)
         val (ac, acBreakdown, acElements) = calculateArmorClass(character, dexMod)
 
-        // 4. Rettungswürfe & Aura of Protection (Level 6+)
+        // 4. Rettungswürfe & Aura of Protection (Level 6+) & Item-Boni
         val savingThrowProficiencies = setOf(Ability.WISDOM, Ability.CHARISMA)
         val hasAura = level >= 6
         val auraBonus = if (hasAura) max(1, chaMod) else 0
+        val itemSavingThrowBonus = character.inventory
+            .filter { it.isEquipped && (!it.requiresAttunement || it.isAttuned) }
+            .flatMap { it.effects }
+            .filterIsInstance<ItemEffect.SavingThrowBonus>()
+            .sumOf { it.bonus }
         val savingThrows = Ability.entries.associateWith { ability ->
             val mod = modifiers[ability] ?: 0
             val profBonus = if (ability in savingThrowProficiencies) pb else 0
-            mod + profBonus + auraBonus + character.dmOverrides.savingThrowBonus
+            mod + profBonus + auraBonus + itemSavingThrowBonus + character.dmOverrides.savingThrowBonus
         }
 
-        // 5. Fertigkeiten (Skills)
+        // 5. Fertigkeiten (Skills) inkl. Expertise (2x Übungsbonus)
         val skillModifiers = Skill.entries.associateWith { skill ->
             val mod = modifiers[skill.ability] ?: 0
-            val profBonus = if (skill in character.proficientSkills) pb else 0
+            val profBonus = when {
+                skill in character.expertiseSkills -> pb * 2
+                skill in character.proficientSkills -> pb
+                else -> 0
+            }
             mod + profBonus
         }
         val passivePerception = 10 + (skillModifiers[Skill.PERCEPTION] ?: 0)
@@ -547,27 +556,109 @@ object CharacterStatsEngine {
         )
     }
 
+    /**
+     * Liefert alle Zauber, die laut D&D 2024 für diesen Paladin "immer vorbereitet" sind
+     * (nicht austauschbar und zählen nicht gegen das reguläre Vorbereitungs-Limit).
+     * Rückgabe: Map von `spell.id` -> kurze Quellen-Bezeichnung (z. B. "Klasse", "Eid").
+     */
+    fun getAlwaysPreparedSpells(
+        level: Int,
+        oath: String?,
+        allSpells: List<Spell>
+    ): Map<String, String> {
+        val result = mutableMapOf<String, String>()
+
+        fun markByIdOrName(id: String?, name: String, sourceLabel: String) {
+            val match = allSpells.firstOrNull { spell ->
+                (id != null && spell.id.equals(id, ignoreCase = true)) ||
+                    spell.name.equals(name, ignoreCase = true) ||
+                    spell.name.contains(name, ignoreCase = true)
+            }
+            if (match != null) {
+                result[match.id] = sourceLabel
+            }
+        }
+
+        // Klassenmerkmale (D&D 2024)
+        if (level >= 2) {
+            markByIdOrName("srd_paladins_smite", "Paladin's Smite", "Paladin's Smite (St. 2)")
+            markByIdOrName(null, "Divine Smite", "Paladin's Smite (St. 2)")
+        }
+        if (level >= 5) {
+            markByIdOrName("srd_find_steed", "Find Steed", "Faithful Steed (St. 5)")
+        }
+
+        // Eid-Zauber (Oath Spells)
+        val subclass = PaladinSubclass.fromOathString(oath)
+        val oathLabel = subclass?.germanTitle ?: "Eid"
+        val oathSpellTiers: List<Pair<Int, List<String>>> = when (subclass) {
+            PaladinSubclass.DEVOTION -> listOf(
+                3 to listOf("Protection from Evil and Good", "Shield of Faith"),
+                5 to listOf("Aid", "Zone of Truth"),
+                9 to listOf("Beacon of Hope", "Dispel Magic"),
+                13 to listOf("Freedom of Movement", "Guardian of Faith"),
+                17 to listOf("Commune", "Flame Strike")
+            )
+            PaladinSubclass.VENGEANCE -> listOf(
+                3 to listOf("Bane", "Hunter's Mark"),
+                5 to listOf("Hold Person", "Misty Step"),
+                9 to listOf("Haste", "Protection from Energy"),
+                13 to listOf("Banishment", "Dimension Door"),
+                17 to listOf("Hold Monster", "Scrying")
+            )
+            PaladinSubclass.ANCIENTS -> listOf(
+                3 to listOf("Ensnaring Strike", "Speak with Animals"),
+                5 to listOf("Misty Step", "Moonbeam"),
+                9 to listOf("Plant Growth", "Protection from Energy"),
+                13 to listOf("Ice Storm", "Stoneskin"),
+                17 to listOf("Commune with Nature", "Tree Stride")
+            )
+            PaladinSubclass.GLORY -> listOf(
+                3 to listOf("Guiding Bolt", "Heroism"),
+                5 to listOf("Enhance Ability", "Magic Weapon"),
+                9 to listOf("Haste", "Protection from Energy"),
+                13 to listOf("Compulsion", "Freedom of Movement"),
+                17 to listOf("Legend Lore", "Yolande's Regal Presence")
+            )
+            null -> emptyList()
+        }
+
+        for ((minLvl, spellNames) in oathSpellTiers) {
+            if (level >= minLvl) {
+                for (name in spellNames) {
+                    markByIdOrName(null, name, "$oathLabel (St. $minLvl)")
+                }
+            }
+        }
+
+        return result
+    }
+
+    /**
+     * Offizielle D&D 2024 PHB Paladin-Tabelle für regulär vorbereitete Zauber.
+     * Immer vorbereitete Zauber (Klassenmerkmale & Eid-Zauber) zählen NICHT gegen dieses Limit.
+     */
     fun getPreparedSpellsForLevel(level: Int): Int = when (level) {
-        1 -> 4
-        2 -> 5
-        3 -> 6
-        4 -> 7
-        5 -> 9
-        6 -> 10
-        7 -> 11
-        8 -> 12
-        9 -> 14
-        10 -> 15
-        11 -> 16
-        12 -> 16
-        13 -> 18
-        14 -> 18
-        15 -> 19
-        16 -> 21
-        17 -> 22
-        18 -> 23
-        19 -> 24
-        else -> 25
+        1 -> 2
+        2 -> 3
+        3 -> 4
+        4 -> 5
+        5 -> 6
+        6 -> 6
+        7 -> 7
+        8 -> 7
+        9 -> 9
+        10 -> 9
+        11 -> 10
+        12 -> 10
+        13 -> 11
+        14 -> 11
+        15 -> 12
+        16 -> 12
+        17 -> 14
+        18 -> 14
+        19 -> 15
+        else -> 15
     }
 
     fun getSpellSlotsForLevel(level: Int, usages: Map<Int, Int>): List<SpellSlotState> {
